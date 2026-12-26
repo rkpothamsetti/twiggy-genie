@@ -1,0 +1,18 @@
+# Local database only. The password is not a secret: the port is open to this computer alone.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: twiggy
+      POSTGRES_PASSWORD: twiggy_local_only
+      POSTGRES_DB: twiggy
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "twiggy"]
+      interval: 2s
+      retries: 20
+volumes:
+  db:
