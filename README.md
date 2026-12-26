@@ -2,8 +2,10 @@
 
 Order food by talking to an AI assistant. The AI suggests, the code decides.
 
-**Status:** accounts, the REST API and all 8 MCP tools work. The Genie chat page is not built yet,
-and there is no live site yet.
+**Status:** accounts, the REST API, all 8 MCP tools and the Genie agent's code work. The agent is
+tested with a scripted model and in real chats with Gemini, not yet with Claude. The chat page is not
+built yet, and there
+is no live site yet.
 
 ## Run it on your computer
 
@@ -71,6 +73,28 @@ the user again, then call it with `second_confirmation_id`.
 
 Refusals start with a code, for example `ALLERGEN_BLOCKED` or `CONFIRMATION_INVALID`.
 
+## Talk to Genie
+
+Put at least one key in `.env`: `ANTHROPIC_API_KEY` for Claude or `GEMINI_API_KEY` for Gemini. With
+both, `GENIE_FIRST_PROVIDER` goes first and the other takes over when it is down. A second
+Gemini model is the last backup, for when Google's main one is overloaded. Restart the server, then:
+
+```sh
+python -m scripts.chat --diet veg --allergens peanut --city Bengaluru --budget 500
+```
+
+| Model | Per million tokens read / written | Good to know |
+|---|---|---|
+| `claude-opus-5-6` | $4 / $20 | Anthropic keeps requests for 30 days |
+| `gemini-3.5-flash-lite` | $0.30 / $2.50 | Has a free tier, where Google may use the chats to improve its products |
+| `gemini-3.8-flash` | $0.75 / $3.75, from 1 January 2027 $1.50 / $7.50 | The backup. Same free tier |
+
+Genie stops for the day at `GENIE_DOLLARS_PER_DAY`, 5 by default. It counts list prices, also on a
+free tier.
+
+The endpoint is `POST /api/chat` with `{"message": "...", "session_id": "..."}`. It streams
+server-sent events: `session`, `text`, `tool`, `cart`, `preview`, `ask_again`, `order`, `error`, `done`.
+
 ## Tests
 
 ```sh
@@ -112,6 +136,11 @@ Exactly 300 orders were made each time.
 | `DATABASE_URL` | Postgres address |
 | `ENVIRONMENT` | `local` or `production` |
 | `PUBLIC_BASE_URL` | The address people open. Must be `https://` in production |
+| `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` | For Genie. Without any, only the chat is off |
+| `GENIE_FIRST_PROVIDER` | `anthropic` (default) or `gemini` |
+| `ANTHROPIC_MODEL`, `GEMINI_MODEL`, `GENIE_EFFORT` | Default `claude-opus-5-6`, `gemini-3.5-flash-lite`, `medium` |
+| `GEMINI_BACKUP_MODEL` | Default `gemini-3.8-flash`. Empty: no backup |
+| `GENIE_DOLLARS_PER_DAY` | Genie stops for the day at this cost. Default 5 |
 | `FORWARDED_ALLOW_IPS` | Production only: the host's proxy addresses, so rate limits see real users |
 
 The design is explained in [ARCHITECTURE.md](ARCHITECTURE.md).

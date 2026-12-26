@@ -4,7 +4,7 @@ from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import field_validator, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -46,6 +46,26 @@ class Settings(BaseSettings):
 
     # Search may show prices this old. Cart, preview and place always read the database.
     catalogue_cache_seconds: int = 30
+
+    # Genie. One key is enough. With both, the second AI takes over when the first is down.
+    # Without a key everything else still works and the chat says it is not set up.
+    anthropic_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    genie_first_provider: Literal["anthropic", "gemini"] = "anthropic"
+    anthropic_model: str = "claude-opus-5-6"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_backup_model: str = "gemini-3.8-flash"  # empty: none
+    genie_effort: Literal["low", "medium", "high"] = "medium"
+    genie_max_tool_rounds: int = 8
+    genie_turn_seconds: int = 90
+    genie_tool_seconds: int = 10
+    genie_messages_per_minute_user: int = 10
+    genie_messages_per_minute_ip: int = 30
+    genie_chats_at_once: int = 20
+    genie_chats_waiting: int = 50
+    genie_wait_seconds: int = 15
+    # Anyone can create test users, so a limit per user alone would not protect the bill.
+    genie_dollars_per_day: float = 5
 
     @field_validator("database_url")
     @classmethod

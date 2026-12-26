@@ -9,6 +9,10 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 
+from app.agent.genie import Genie
+from app.agent.model import Model
+from app.agent.providers import choose_model
+from app.api.chat import router as chat_router
 from app.api.food import router as food_router
 from app.api.routes import router
 from app.config import Settings, get_settings
@@ -48,7 +52,8 @@ async def on_database_trouble(_: Request, error: Exception) -> JSONResponse:
     return error_response(503, "BUSY", "Twiggy is busy. Please try again.", retry_after=2)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, model: Model | None = None) -> FastAPI:
+    """Tests pass a scripted model. Otherwise the keys in the settings decide."""
     settings = settings or get_settings()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     database = Database(settings)
@@ -56,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     shop = Shop(settings, database)
     mcp_app = build_mcp_app(settings, database, limiter, shop)
     mcp_app.add_middleware(BusyWhenDatabaseIsDown)
+    model = model or choose_model(settings)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -68,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.database = database
     app.state.limiter = limiter
     app.state.shop = shop
+    app.state.genie = Genie(settings, database, mcp_app, model) if model else None
     app.add_middleware(
         RequestGuard,
         allowed_origin=settings.public_base_url,
@@ -80,6 +87,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(router)
     app.include_router(food_router)
+    app.include_router(chat_router)
 
     @app.get("/", include_in_schema=False)
     async def home() -> FileResponse:

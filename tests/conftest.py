@@ -1,13 +1,16 @@
 """Tests run against a real server and a real Postgres, the same way outside clients do."""
 
 import asyncio
+import json
 import os
 import socket
 import subprocess
 import sys
 import threading
 import time
+import uuid
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 
 import httpx
 import httpx2
@@ -15,6 +18,11 @@ import pytest
 import uvicorn
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
+
+from app.config import Settings
+
+# Tests never read .env: it holds real keys, and its choices would change the results.
+Settings.model_config["env_file"] = None
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL", "postgresql://twiggy:twiggy_local_only@127.0.0.1:5433/twiggy_test"
@@ -28,34 +36,84 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-@pytest.fixture(scope="session")
-def base_url() -> Iterator[str]:
-    port = _free_port()
-    url = f"http://127.0.0.1:{port}"
-    os.environ |= {
-        "DATABASE_URL": TEST_DATABASE_URL,
-        "ENVIRONMENT": "test",
-        "PUBLIC_BASE_URL": url,
-        # The tests create many users quickly; the limiter has tests of its own.
-        "SIGNUP_PER_MINUTE_IP": "1000",
-        "EVAL_TOKEN_PER_MINUTE_IP": "1000",
-        "LOGIN_PER_MINUTE_IP": "1000",
-    }
-    for command in (["alembic", "upgrade", "head"], ["scripts.load_data"]):
-        subprocess.run([sys.executable, "-m", *command], check=True)  # noqa: S603
-
-    from app.main import create_app
-
-    server = uvicorn.Server(uvicorn.Config(create_app(), port=port, log_level="warning"))
+@contextmanager
+def serving(app, port: int) -> Iterator[None]:
+    server = uvicorn.Server(uvicorn.Config(app, port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     deadline = time.monotonic() + 20
     while not server.started:
         assert thread.is_alive() and time.monotonic() < deadline, "the server did not start"
         time.sleep(0.05)
-    yield url
-    server.should_exit = True
-    thread.join(timeout=10)
+    try:
+        yield
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+
+
+class ScriptedModel:
+    """Stands in for Claude, so tests are free, fast and can make the AI misbehave on purpose.
+
+    Each step is a text answer, a list of (tool, input) requests, a stop reason, or an error.
+    """
+
+    def __init__(self):
+        self.name = "scripted"
+        self.steps: list = []
+        self.seen: list[dict] = []
+
+    async def reply(self, system, tools, messages, may_use_tools):
+        from app.agent.model import Reply, Usage
+
+        seen = {"tools": tools, "messages": messages, "may_use_tools": may_use_tools}
+        self.seen.append(json.loads(json.dumps(seen)))
+        step = self.steps.pop(0)
+        paid = {"model": "scripted", "usage": Usage(input=1000, output=100), "dollars": 0.01}
+        if isinstance(step, Exception):
+            raise step
+        if step in ("refused", "cut_off"):
+            yield Reply([], step, **paid)
+        elif isinstance(step, str):
+            yield step
+            thinking = {"type": "thinking", "thinking": "", "signature": "private"}
+            yield Reply([thinking, {"type": "text", "text": step}], "end", **paid)
+        else:
+            requests = [
+                {"type": "tool_use", "id": f"call_{uuid.uuid4().hex}", "name": n, "input": a}
+                for n, a in step
+            ]
+            yield Reply(requests, "tools", **paid)
+
+
+@pytest.fixture(scope="session")
+def model() -> ScriptedModel:
+    return ScriptedModel()
+
+
+@pytest.fixture(scope="session")
+def base_url(model) -> Iterator[str]:
+    port = _free_port()
+    url = f"http://127.0.0.1:{port}"
+    os.environ |= {
+        "DATABASE_URL": TEST_DATABASE_URL,
+        "ENVIRONMENT": "test",
+        "PUBLIC_BASE_URL": url,
+        "ANTHROPIC_API_KEY": "",
+        "GEMINI_API_KEY": "",  # tests must never spend real money
+        # The tests create many users quickly; the limiter has tests of its own.
+        "SIGNUP_PER_MINUTE_IP": "1000",
+        "EVAL_TOKEN_PER_MINUTE_IP": "1000",
+        "LOGIN_PER_MINUTE_IP": "1000",
+        "GENIE_MESSAGES_PER_MINUTE_IP": "1000",
+    }
+    for command in (["alembic", "upgrade", "head"], ["scripts.load_data"]):
+        subprocess.run([sys.executable, "-m", *command], check=True)  # noqa: S603
+
+    from app.main import create_app
+
+    with serving(create_app(model=model), port):
+        yield url
 
 
 @pytest.fixture

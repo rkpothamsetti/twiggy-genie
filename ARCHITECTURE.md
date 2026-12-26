@@ -6,6 +6,9 @@ One FastAPI app with clear layers. Every path to the data goes through the servi
 Browser ---> REST routes (app/api) --+
                                      +--> services (app/services) --> PostgreSQL (app/db)
 MCP client -> /mcp (app/mcp) --------+
+                 ^
+Browser ---> POST /api/chat ---> Genie (app/agent) ---> Claude or Gemini
+             Genie uses /mcp with the user's own short-lived token
 ```
 
 ## Why the confirmation ID lives in code
@@ -22,6 +25,33 @@ the database. `preview_order` creates it, and `place_order` checks, in one trans
 The user's cart row is locked first, so two calls at the same moment run one after the other and
 the second one finds the ID used. The ID proves this exact cart was previewed. It cannot prove that a
 person said yes in an outside app such as Cursor: there we rely on that app to ask.
+
+## Genie: the model suggests, the code decides
+
+One message runs this loop: send the history to the model, run the tools it asks for through `/mcp`,
+return the results, repeat (at most 8 times) until it answers in words.
+
+`place_order` runs only if all of these are true. None of them is decided by the model:
+
+1. The previous turn ended with a preview. A preview made in this turn does not count.
+2. The user's message is a clear yes (`agent/consent.py`). "Yes but make it two" is not.
+3. The cart was not changed after that yes.
+4. The confirmation ID, which our code holds and the model never sees, passes every check above.
+
+Limits stated in the chat ("no peanuts", "under 300") are read by code (`agent/limits.py`) and added
+to every later tool call. The model can make them stricter, not looser.
+
+| Decision | Reason |
+|---|---|
+| Two AI companies behind one adapter interface | If the first fails before saying a word, the second takes over, even halfway through a turn. The first then rests for a minute. A refusal is an answer, so it never causes a switch |
+| The safety checks sit outside the adapters | They are the same whichever AI is talking |
+| Gemini through its web API, Claude through the official library | Google's library brings ten more packages for one request |
+| `place_order` is always listed but blocked in code | Claude rejects a conversation whose tool list changes, and hiding it would also lose the prompt cache |
+| Private thinking is kept only inside one turn | It is valid only with an unchanged history |
+| Our own loop, not a framework | Every step can be explained, and the yes-check sits in the middle of it |
+| Preview, cart and order events come from tool results | The page shows what the server says, not what the model claims |
+| Daily spending cap | Anyone can create test users, so a limit per user does not protect the bill |
+| MCP tokens cannot use the chat | Outside assistants bring their own AI |
 
 ## Decisions so far
 
@@ -53,6 +83,11 @@ Longest cooking time in the cart, plus straight-line distance x 1.3 at 25 km per
 
 ## Known limits
 
+- The confirmation ID of a pending chat preview is stored readable in `chat_sessions` until the next
+  message. It is useless without that user's token, and expires in 10 minutes.
+- The yes-check and the stated limits understand mostly English. An unknown wording is treated as
+  "not a yes", so the worst case is being asked again.
+- The daily spending cap is counted in memory, so a restart resets it.
 - One process handles roughly 50 to 90 requests per second on a laptop that also runs the database
   and the load test. In a burst nothing is lost, but people wait a few seconds.
 

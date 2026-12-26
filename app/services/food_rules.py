@@ -34,6 +34,8 @@ _ALLERGEN_WORDS: dict[str, set[str]] = {
     "crab": {"shellfish"},
 }
 
+ALLERGEN_WORDS = TRACKED_ALLERGENS | _ALLERGEN_WORDS.keys()
+
 _DIET_WORDS = {
     "vegetarian": "veg",
     "non_veg": "nonveg",
