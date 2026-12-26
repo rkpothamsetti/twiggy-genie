@@ -243,6 +243,13 @@ def test_clear_yes():
         assert is_clear_yes(message), message
     for message in ("yes, I am sure", "I'm sure", "I’m very sure"):  # answers to "are you sure?"
         assert is_clear_yes(message), message
+    for message in ("theek hai", "order kar do", "हाँ जी", "ठीक है", "हाँ, ऑर्डर कर दो"):
+        assert is_clear_yes(message), message
+    # "Do" is also Hindi for two: these change the quantity.
+    for message in ("do kar do", "haan do kar do", "दो कर दो", "haan do", "cancel kar do", "नहीं"):
+        assert not is_clear_yes(message), message
+    for message in ("yes please do", "ok do it"):
+        assert is_clear_yes(message), message
     for message in ("I am not sure", "I am", "are you sure", "definitely"):
         assert not is_clear_yes(message), message
     for message in ("", "no", "not yes", "yes and add a dosa", "make it two", "my order", "ok?"):
@@ -278,3 +285,52 @@ def test_messages_are_limited_and_temporary_tokens_are_deleted(chat, run_sql):
     with pytest.raises(AssertionError, match="RATE_LIMITED"):
         me.say("hi", "Hi!")
     assert run_sql("SELECT count(*) FROM auth_tokens WHERE kind = 'internal'")[0][0] == 0
+
+
+@pytest.mark.parametrize(
+    ("message", "total", "allergens"),
+    [
+        ("mungfali nahi chahiye, 400 ke andar", 400, ["peanut"]),
+        ("doodh aur anda se allergy hai", None, ["dairy", "egg"]),
+        ("मूंगफली नहीं, ४०० के अंदर", 400, ["peanut"]),
+        ("300 se kam mein kuch", 300, []),
+        ("30 minute ke andar", None, []),
+        ("doodh wali chai, 2 log ke liye", None, []),
+    ],
+)
+def test_limits_said_in_hindi(message, total, allergens):
+    limits = StatedLimits()
+    limits.hear(message)
+    assert (limits.max_total, limits.allergens) == (total, allergens)
+
+
+# ---------- what Genie is told, and what the page can read back ----------
+
+
+def app_data(chat) -> dict:
+    text = chat.model.seen[0]["messages"][-1]["content"][1]["text"]
+    return json.loads(text.removeprefix("[app data]\n"))
+
+
+def test_the_usual_comes_from_real_orders(chat):
+    me = chat()
+    me.say("my usual", "You have no past orders yet.")
+    assert app_data(me)["usual_dishes"] == []
+    me.say("add it", [ADD, PREVIEW], "Shall I?")
+    me.say("yes", [PLACE], "Done.")
+    me.say("my usual", "The same again?")
+    (usual,) = app_data(me)["usual_dishes"]
+    assert (usual["dish_id"], usual["times_ordered"]) == (SAFE["id"], 1)
+    assert "time" in app_data(me)["now"] and app_data(me)["weather"] is None
+
+
+def test_a_chat_can_be_read_back_but_only_by_its_owner(chat):
+    me, other = chat(), chat()
+    me.say("add it", [ADD], "Added.")
+    url = f"{me.url}/api/chat/{me.session}"
+    lines = httpx.get(url, headers={"Authorization": f"Bearer {me.token}"}).json()
+    assert lines == [
+        {"role": "user", "text": "add it"},
+        {"role": "assistant", "text": "Added."},
+    ]
+    assert httpx.get(url, headers={"Authorization": f"Bearer {other.token}"}).status_code == 404

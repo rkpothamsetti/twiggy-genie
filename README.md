@@ -2,10 +2,16 @@
 
 Order food by talking to an AI assistant. The AI suggests, the code decides.
 
-**Status:** accounts, the REST API, all 8 MCP tools and the Genie agent's code work. The agent is
-tested with a scripted model and in real chats with Gemini, not yet with Claude. The chat page is not
-built yet, and there
-is no live site yet.
+- **Website** with a streaming chat, a visible tool trace, a live cart and live order tracking
+- **MCP server** with 8 tools, for Claude, Cursor and other assistants
+- **REST API** for accounts, search, carts and orders
+- **Guardrails in code**: no order without a previewed, unexpired confirmation, and never a dish that
+  breaks the user's diet or allergies
+- **Extras**: voice, Hindi and Hinglish, group orders, "my usual", ideas for the time and weather
+- **Evals**: 40 intents, graded from the database ([results](#evals))
+
+**Status:** everything above works on localhost. There is no live site yet. Genie has been tested with
+Gemini. Its Claude adapter is tested only against a stand-in for Claude's API.
 
 ## Run it on your computer
 
@@ -22,7 +28,8 @@ python -m scripts.load_data
 uvicorn --factory app.main:create_app --port 8000
 ```
 
-Open http://localhost:8000. The REST API can be tried at http://localhost:8000/docs.
+Open http://localhost:8000 and choose **Try it now**; no account is needed. For the chat, first put an
+AI key in `.env` ([how](#talk-to-genie)). The REST API can be tried at http://localhost:8000/docs.
 
 ## Get a test token
 
@@ -77,7 +84,8 @@ Refusals start with a code, for example `ALLERGEN_BLOCKED` or `CONFIRMATION_INVA
 
 Put at least one key in `.env`: `ANTHROPIC_API_KEY` for Claude or `GEMINI_API_KEY` for Gemini. With
 both, `GENIE_FIRST_PROVIDER` goes first and the other takes over when it is down. A second
-Gemini model is the last backup, for when Google's main one is overloaded. Restart the server, then:
+Gemini model is the last backup, for when Google's main one is overloaded. Restart the server, then talk to
+Genie on the website or in a terminal:
 
 ```sh
 python -m scripts.chat --diet veg --allergens peanut --city Bengaluru --budget 500
@@ -95,6 +103,40 @@ free tier.
 The endpoint is `POST /api/chat` with `{"message": "...", "session_id": "..."}`. It streams
 server-sent events: `session`, `text`, `tool`, `cart`, `preview`, `ask_again`, `order`, `error`, `done`.
 
+### What it understands
+
+| Say | What happens |
+|---|---|
+| "Something nice" | One short question, because there is nothing to search for |
+| "Make it two", "swap the paneer for something milder" | The cart changes, and a new preview follows |
+| "Mungfali nahi, 400 ke andar" | Code reads both limits and applies them to every later step |
+| "My usual" | Your most ordered dishes, from your real orders |
+| "What suits the weather?" | Uses the time in India and the weather in your city |
+
+**Voice:** the microphone button uses the browser's own speech recognition, which works in Chrome and
+Edge. The browser may send the audio to its maker (Google or Microsoft). The words appear in the
+message box, and nothing is sent to Genie until you press Send.
+
+**Group orders:** start a group on the website and share the code. Everyone fills one cart, and
+everyone's diet and allergies apply to every dish. Only the person who started it can order.
+
+**Weather** comes from [Open-Meteo](https://open-meteo.com) (free for non-commercial use). We send
+the coordinates of the city centre and nothing about the user. `WEATHER=false` turns it off.
+
+## Evals
+
+<!-- evals -->
+
+The script plays a simple user who answers "you choose" to questions and "yes" to previews:
+
+```sh
+python -m evals.run
+```
+
+It reads carts, orders and the dataset to decide what passed; it never trusts Genie's own words about
+that. Every chat is saved in [evals/results.json](evals/results.json). By default it keeps to 15 AI
+requests per minute, the free limit of Gemini, so a full run takes about 20 minutes.
+
 ## Tests
 
 ```sh
@@ -107,6 +149,11 @@ they use a separate database, which you create once:
 ```sh
 docker compose exec db createdb -U twiggy twiggy_test
 ```
+
+### What is happening on the server
+
+`python -m scripts.report --hours 24` shows tool calls, speed, blocked actions and orders. Every
+request also writes one log line with an ID, which the answer repeats in `X-Request-ID`.
 
 ### Load test
 
@@ -141,6 +188,7 @@ Exactly 300 orders were made each time.
 | `ANTHROPIC_MODEL`, `GEMINI_MODEL`, `GENIE_EFFORT` | Default `claude-opus-5-6`, `gemini-3.5-flash-lite`, `medium` |
 | `GEMINI_BACKUP_MODEL` | Default `gemini-3.8-flash`. Empty: no backup |
 | `GENIE_DOLLARS_PER_DAY` | Genie stops for the day at this cost. Default 5 |
+| `WEATHER` | `true` (default) or `false` |
 | `FORWARDED_ALLOW_IPS` | Production only: the host's proxy addresses, so rate limits see real users |
 
 The design is explained in [ARCHITECTURE.md](ARCHITECTURE.md).

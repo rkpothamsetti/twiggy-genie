@@ -8,12 +8,14 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.agent.genie import Genie
 from app.agent.model import Model
 from app.agent.providers import choose_model
 from app.api.chat import router as chat_router
 from app.api.food import router as food_router
+from app.api.group import router as group_router
 from app.api.routes import router
 from app.config import Settings, get_settings
 from app.db.session import DATABASE_TROUBLE, Database
@@ -24,7 +26,7 @@ from app.services.rate_limit import RateLimiter
 from app.services.shop import Shop
 
 log = logging.getLogger("twiggy")
-HOME_PAGE = Path(__file__).parent / "web" / "index.html"
+WEB = Path(__file__).parent / "web"
 
 
 def error_response(
@@ -88,10 +90,13 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
     app.include_router(router)
     app.include_router(food_router)
     app.include_router(chat_router)
+    app.include_router(group_router)
 
     @app.get("/", include_in_schema=False)
     async def home() -> FileResponse:
-        return FileResponse(HOME_PAGE)
+        return FileResponse(WEB / "index.html")
+
+    app.mount("/static", StaticFiles(directory=WEB / "static"))
 
     # Last, because it receives every path that nothing above has claimed.
     app.mount("/", mcp_app)

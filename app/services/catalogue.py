@@ -100,8 +100,9 @@ def search(
     profile: Profile,
     menus: list[tuple[Restaurant, Dish]],
     filters: SearchFilters,
+    eater: Eater | None = None,
 ) -> SearchResult:
-    eater = Eater.of(profile, filters.exclude_allergens)
+    eater = eater or Eater.of(profile, filters.exclude_allergens)
     asked = words_of(filters.query or "")
     veg_only = filters.veg_only or bool(asked & VEG_WORDS)
     jain_only = "jain" in asked
@@ -162,7 +163,8 @@ def search(
         if "ALLERGEN_BLOCKED" in blocked:
             notes.append("Some dishes matched but contain an allergen this user must avoid.")
         if "DIET_BLOCKED" in blocked:
-            notes.append(f"Some dishes matched but do not fit the user's {eater.diet} diet.")
+            diets = " and ".join(sorted(eater.diets))
+            notes.append(f"Some dishes matched but do not fit the {diets} diet.")
         if closed:
             notes.append(f"Closed now: {', '.join(sorted(closed))}.")
     elif by_name:

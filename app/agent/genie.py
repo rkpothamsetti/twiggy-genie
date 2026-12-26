@@ -23,7 +23,8 @@ from app.config import Settings
 from app.db.models import AuthToken
 from app.db.session import DATABASE_TROUBLE, Database
 from app.errors import AppError
-from app.services import accounts
+from app.services import accounts, groups, memory
+from app.services.moment import Weather, now_in_india
 from app.services.security import hash_secret
 
 log = logging.getLogger("twiggy.genie")
@@ -37,6 +38,7 @@ class Genie:
         self._database = database
         self._mcp_app = mcp_app
         self._model = model
+        self._weather = Weather(settings.weather)
         self._slots = asyncio.Semaphore(settings.genie_chats_at_once)
         self._waiting = 0
         self._talking: set[uuid.UUID] = set()
@@ -135,7 +137,10 @@ class Genie:
         started = time.perf_counter()
         async with self._database.transaction() as db:
             conversation = await history.begin_turn(db, user_id, session_id)
-            profile = await accounts.get_profile(db, user_id)
+            table = await groups.table_of(db, user_id)
+            profile, eater = await groups.eater_of(db, table)
+            usual = await memory.usual_dishes(db, user_id)
+        weather = await self._weather.in_city(profile.city)
         await emit("session", {"session_id": str(conversation.session_id)})
 
         limits = StatedLimits(**conversation.stated_limits)
@@ -151,9 +156,18 @@ class Genie:
                 )
                 await toolbox.load()
                 app_data = {
-                    "diet": profile.diet,
-                    "allergies": profile.allergens + profile.unverified_allergens,
+                    "diet": " and ".join(sorted(eater.diets)),
+                    "allergies": sorted(eater.allergens | eater.unverified),
                     "city": profile.city,
+                    "now": now_in_india(),
+                    "weather": weather,
+                    "usual_dishes": usual,
+                    "group_order": None
+                    if table.group is None
+                    else {
+                        "people": len(table.user_ids),
+                        "this_user_may_order": table.host_id == user_id,
+                    },
                     "budget": profile.default_budget,
                     "cart": await toolbox.view_cart(),
                     "limits_stated_in_this_chat": asdict(limits),

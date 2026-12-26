@@ -5,8 +5,7 @@ import uuid
 from app import shapes
 from app.config import Settings
 from app.db.session import Database
-from app.services import accounts, carts, catalogue, checkout, orders
-from app.services.guardrails import Eater
+from app.services import carts, catalogue, checkout, groups, orders
 
 
 class Shop:
@@ -19,20 +18,25 @@ class Shop:
         self, user_id: uuid.UUID, filters: catalogue.SearchFilters
     ) -> shapes.SearchOut:
         async with self._database.transaction() as db:
-            profile = await accounts.get_profile(db, user_id)
+            table = await groups.table_of(db, user_id)
+            profile, eater = await groups.eater_of(db, table, filters.exclude_allergens)
         # The connection is returned first, so waiting for the menus never blocks the pool.
         menus = await self._menus.get(profile.city)
-        return shapes.search_out(catalogue.search(self._settings, profile, menus, filters))
+        return shapes.search_out(catalogue.search(self._settings, profile, menus, filters, eater))
 
     async def menu(self, user_id: uuid.UUID, restaurant_id: str) -> shapes.MenuOut:
         async with self._database.transaction() as db:
             restaurant, dishes = await catalogue.get_restaurant_menu(db, restaurant_id)
-            eater = Eater.of(await accounts.get_profile(db, user_id))
+            _, eater = await groups.eater_of(db, await groups.table_of(db, user_id))
         return shapes.menu_out(restaurant, dishes, eater)
 
     async def cart(self, user_id: uuid.UUID) -> shapes.CartOut:
         async with self._database.transaction() as db:
-            return shapes.cart_out(await carts.view(db, self._settings, user_id))
+            table = await groups.table_of(db, user_id)
+            profile, eater = await groups.eater_of(db, table)
+            return shapes.cart_out(
+                await carts.view(db, self._settings, table.host_id, profile, eater)
+            )
 
     async def change_cart(
         self,
@@ -44,10 +48,10 @@ class Shop:
         exclude_allergens: list[str] | None = None,
     ) -> shapes.CartOut:
         async with self._database.transaction() as db:
-            await carts.change_item(
-                db, user_id, dish_id, quantity, mode, replace_cart, exclude_allergens
-            )
-            cart = await carts.view(db, self._settings, user_id, exclude_allergens)
+            table = await groups.lock_shared_cart(db, user_id)
+            profile, eater = await groups.eater_of(db, table, exclude_allergens)
+            await carts.change_item(db, table.host_id, eater, dish_id, quantity, mode, replace_cart)
+            cart = await carts.view(db, self._settings, table.host_id, profile, eater)
         return shapes.cart_out(cart)
 
     async def preview(

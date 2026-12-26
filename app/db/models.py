@@ -199,6 +199,28 @@ class OrderItem(Base):
     quantity: Mapped[int]
 
 
+class GroupOrder(Base):
+    """Friends who fill the host's cart together. Deleted when the host orders."""
+
+    __tablename__ = "group_orders"
+    id: Mapped[uuid.UUID] = new_id()
+    host_id: Mapped[uuid.UUID] = owner(unique=True)
+    code: Mapped[str] = mapped_column(String(8), unique=True)
+    expires_at: Mapped[datetime]
+    created_at: Mapped[datetime] = created()
+
+
+class GroupMember(Base):
+    """The host is a member too. The primary key keeps everyone in at most one group."""
+
+    __tablename__ = "group_members"
+    user_id: Mapped[uuid.UUID] = owner(primary_key=True)
+    group_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("group_orders.id", ondelete="CASCADE"), index=True
+    )
+    joined_at: Mapped[datetime] = created()
+
+
 # ---------- Genie and audit ----------
 
 

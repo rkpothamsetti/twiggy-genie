@@ -3,7 +3,7 @@
 One FastAPI app with clear layers. Every path to the data goes through the service layer.
 
 ```text
-Browser ---> REST routes (app/api) --+
+Browser ---> REST routes (app/api) --+        page: app/web
                                      +--> services (app/services) --> PostgreSQL (app/db)
 MCP client -> /mcp (app/mcp) --------+
                  ^
@@ -53,6 +53,28 @@ to every later tool call. The model can make them stricter, not looser.
 | Daily spending cap | Anyone can create test users, so a limit per user does not protect the bill |
 | MCP tokens cannot use the chat | Outside assistants bring their own AI |
 
+## Live tracking
+
+`GET /api/orders/{id}/live` is a stream of server-sent events: the order now, then once per change,
+until it is delivered or cancelled. The page reads it with `fetch`, because the browser's
+`EventSource` cannot send a guest's token. If the connection breaks, the page connects again. No
+database connection is held while waiting.
+
+## Group orders
+
+A group is a table of users who share the host's cart. `Eater`, the one object that every food rule
+reads, is built from everyone in the group: all allergies together, and every diet must fit. Because
+that is also part of the confirmation's fingerprint, a friend who joins after the preview makes the
+old "yes" worthless. Joining, changing the cart and ordering all wait for the same lock.
+
+## The page
+
+- Plain HTML, CSS and JavaScript, without a build step or outside files.
+- All text goes in with `textContent`, and the security policy allows scripts only from our own
+  address, so text from a menu or an AI cannot run as code.
+- Members have an `HttpOnly` cookie. Guests have a token kept for one browser tab.
+- The "Place order" button sends "Yes" to the chat. There is one way to order, with one set of checks.
+
 ## Decisions so far
 
 | Decision | Reason |
@@ -67,6 +89,8 @@ to every later tool call. The model can make them stricter, not looser.
 | One set of safety functions (`services/guardrails.py`) | Search, add, preview and place cannot disagree |
 | One restaurant per cart, in the user's city | One delivery and one delivery time |
 | `is_open` decides, opening hours are only shown | The brief says closed restaurants take no orders |
+| "Do" next to a yes is not a yes, except in "do it", "please do" and "kar do" | In Hindi "do" means two: "do kar do" is "make it two" |
+| "My usual" is read from orders, not from what the AI remembers | An AI's memory can be wrong or planted |
 | No delivery fee or tax | The brief gives none |
 | Going over the profile budget asks again, a stated limit is strict | A budget is a habit, "under ₹300" is an instruction |
 | An untracked allergy (fish, sesame) blocks dishes that name it and asks twice for the rest | We cannot say that food is safe |
@@ -85,11 +109,10 @@ Longest cooking time in the cart, plus straight-line distance x 1.3 at 25 km per
 
 - The confirmation ID of a pending chat preview is stored readable in `chat_sessions` until the next
   message. It is useless without that user's token, and expires in 10 minutes.
-- The yes-check and the stated limits understand mostly English. An unknown wording is treated as
-  "not a yes", so the worst case is being asked again.
+- The yes-check and the stated limits understand English and common Hindi. An unknown wording is
+  treated as "not a yes", so the worst case is being asked again.
 - The daily spending cap is counted in memory, so a restart resets it.
 - One process handles roughly 50 to 90 requests per second on a laptop that also runs the database
   and the load test. In a burst nothing is lost, but people wait a few seconds.
-
 - Rate limits are counted in memory, so they are correct for one server process.
 - Users without an exact location are placed at their city's centre.

@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     out_for_delivery_after_seconds: int = 150
     delivered_after_seconds: int = 210
 
+    # How often a live tracking stream looks for a change, such as a cancellation.
+    tracking_check_seconds: float = 2
+    group_hours: int = 3
+    # Asks open-meteo.com about the city centre. Off: Genie still knows the time.
+    weather: bool = True
+
     # Search may show prices this old. Cart, preview and place always read the database.
     catalogue_cache_seconds: int = 30
 

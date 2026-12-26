@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings
 from app.db.models import Confirmation, Order, OrderItem, Profile, Restaurant
 from app.errors import AppError
-from app.services import carts
+from app.services import carts, groups
 from app.services.carts import CartLine, CartView
 from app.services.delivery import eta_minutes, travel_minutes
 from app.services.guardrails import Eater, dish_problem, restaurant_problem, unverified_warning
@@ -42,7 +42,7 @@ class Checkout:
             "restaurant": self.restaurant.id if self.restaurant else None,
             "items": [[line.dish.id, line.quantity, line.dish.price] for line in self.lines],
             "address": [self.address, self.profile.lat, self.profile.lng],
-            "diet": self.eater.diet,
+            "diets": sorted(self.eater.diets),
             "allergens": sorted(self.eater.allergens),
             "unverified": sorted(self.eater.unverified),
         }
@@ -95,14 +95,11 @@ class AskAgain:
 
 
 async def _read(db: AsyncSession, user_id: uuid.UUID, extra_allergens: list[str]) -> Checkout:
-    # Holding the profile row stops an allergy or address edit from slipping in midway.
-    profile = (
-        await db.scalars(
-            select(Profile).where(Profile.user_id == user_id).with_for_update(read=True)
-        )
-    ).one()
+    table = await groups.table_of(db, user_id)
+    groups.only_host(table, user_id)
+    profile, eater = await groups.eater_of(db, table, extra_allergens, lock=True)
     restaurant, lines = await carts.read_lines(db, user_id)
-    return Checkout(profile, Eater.of(profile, extra_allergens), restaurant, lines)
+    return Checkout(profile, eater, restaurant, lines)
 
 
 async def _issue(
@@ -236,6 +233,7 @@ async def place(
     )
     confirmation.used_at = now
     await carts.clear(db, cart)
+    await groups.close(db, user_id)
     await db.flush()
     return Placed(order)
 

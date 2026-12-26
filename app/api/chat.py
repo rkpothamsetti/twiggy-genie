@@ -3,14 +3,15 @@
 import json
 import uuid
 from collections.abc import AsyncIterator
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, StringConstraints
 
+from app.agent import history
 from app.agent.genie import Genie
-from app.api.deps import CurrentUser, LimiterDep, SettingsDep, client_ip
+from app.api.deps import CurrentUser, DatabaseDep, LimiterDep, SettingsDep, client_ip
 from app.errors import AppError
 
 router = APIRouter()
@@ -52,3 +53,20 @@ async def chat(
             yield f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream")
+
+
+class ChatLine(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str
+
+
+@router.get("/api/chat/{session_id}", tags=["genie"])
+async def read_chat(
+    session_id: uuid.UUID, user: CurrentUser, database: DatabaseDep
+) -> list[ChatLine]:
+    """What was said, so the page can show the chat again after a reload."""
+    async with database.transaction() as db:
+        return [
+            ChatLine(role=role, text=text)
+            for role, text in await history.spoken_lines(db, user.user_id, session_id)
+        ]

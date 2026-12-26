@@ -9,9 +9,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
-from app.db.models import Cart, CartItem, Dish, Restaurant
+from app.db.models import Cart, CartItem, Dish, Profile, Restaurant
 from app.errors import AppError
-from app.services.accounts import get_profile
 from app.services.delivery import eta_minutes, travel_minutes
 from app.services.guardrails import Eater, dish_problem, restaurant_problem, unverified_warning
 
@@ -74,16 +73,11 @@ async def clear(db: AsyncSession, cart: Cart) -> None:
 
 
 async def view(
-    db: AsyncSession,
-    settings: Settings,
-    user_id: uuid.UUID,
-    extra_allergens: list[str] | None = None,
+    db: AsyncSession, settings: Settings, owner_id: uuid.UUID, profile: Profile, eater: Eater
 ) -> CartView:
-    restaurant, lines = await read_lines(db, user_id)
+    restaurant, lines = await read_lines(db, owner_id)
     if restaurant is None:
         return CartView(None, [], None, [])
-    profile = await get_profile(db, user_id)
-    eater = Eater.of(profile, extra_allergens)
     # The profile or the restaurant may have changed since the dish was added.
     problems = [restaurant_problem(eater, restaurant)]
     problems += [dish_problem(eater, line.dish) for line in lines]
@@ -97,14 +91,14 @@ async def view(
 
 async def change_item(
     db: AsyncSession,
-    user_id: uuid.UUID,
+    owner_id: uuid.UUID,
+    eater: Eater,
     dish_id: str,
     quantity: int,
     mode: Literal["add", "set"] = "add",
     replace_cart: bool = False,
-    extra_allergens: list[str] | None = None,
 ) -> None:
-    cart = await lock_cart(db, user_id)
+    cart = await lock_cart(db, owner_id)
     item = await db.get(CartItem, (cart.id, dish_id))
     if quantity == 0:
         if mode == "add":
@@ -118,7 +112,6 @@ async def change_item(
     if dish is None:
         raise AppError("NOT_FOUND", f"No dish with ID {dish_id}.", status=404)
     restaurant = await db.get_one(Restaurant, dish.restaurant_id)
-    eater = Eater.of(await get_profile(db, user_id), extra_allergens)
     if problem := restaurant_problem(eater, restaurant) or dish_problem(eater, dish):
         raise problem
 

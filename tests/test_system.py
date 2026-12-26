@@ -15,7 +15,7 @@ DATA = Path(__file__).parent.parent / "data"
 def test_health_and_home(base_url):
     assert httpx.get(f"{base_url}/health").json() == {"status": "ok"}
     home = httpx.get(base_url)
-    assert "Twiggy is running" in home.text
+    assert "Tell Genie" in home.text
     assert "default-src 'self'" in home.headers["content-security-policy"]
 
 

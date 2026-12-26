@@ -4,7 +4,7 @@ Every path to an order (search, add, preview, place) asks these same functions.
 """
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.db.models import Dish, Profile, Restaurant
 from app.errors import AppError
@@ -14,12 +14,29 @@ from app.services.words import words_of
 
 @dataclass(frozen=True)
 class Eater:
-    """What this person may eat: their profile plus anything extra said in the request."""
+    """What may be eaten: the profile plus anything extra said, for one person or a whole group."""
 
     diet: str
     city: str
     allergens: frozenset[str]
     unverified: frozenset[str]  # allergens our menu data does not track
+    friends_diets: frozenset[str] = frozenset()
+
+    @property
+    def diets(self) -> frozenset[str]:
+        return self.friends_diets | {self.diet}
+
+    def together_with(self, friends: Iterable[Profile]) -> "Eater":
+        """In a group order every dish must suit everyone."""
+        eater = self
+        for friend in friends:
+            eater = replace(
+                eater,
+                allergens=eater.allergens | set(friend.allergens),
+                unverified=eater.unverified | set(friend.unverified_allergens),
+                friends_diets=eater.friends_diets | {friend.diet},
+            )
+        return eater
 
     @classmethod
     def of(cls, profile: Profile, extra_allergens: Iterable[str] | None = None) -> "Eater":
@@ -57,10 +74,11 @@ def dish_problem(eater: Eater, dish: Dish) -> AppError | None:
             "must avoid. Offer another dish.",
             status=409,
         )
-    if not _fits_diet(eater.diet, dish):
+    if unfit := sorted(diet for diet in eater.diets if not _fits_diet(diet, dish)):
+        whose = "group's" if eater.friends_diets else "user's"
         return AppError(
             "DIET_BLOCKED",
-            f"{dish.name} ({dish.id}) does not fit the user's {eater.diet} diet. "
+            f"{dish.name} ({dish.id}) does not fit the {whose} {' and '.join(unfit)} diet. "
             "Offer another dish.",
             status=409,
         )

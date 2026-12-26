@@ -32,6 +32,27 @@ _ALLERGEN_WORDS: dict[str, set[str]] = {
     "prawns": {"shellfish"},
     "shrimp": {"shellfish"},
     "crab": {"shellfish"},
+    # Hindi, in both alphabets.
+    "moongfali": {"peanut"},
+    "mungfali": {"peanut"},
+    "मूंगफली": {"peanut"},
+    "मूँगफली": {"peanut"},
+    "doodh": {"dairy"},
+    "दूध": {"dairy"},
+    "anda": {"egg"},
+    "ande": {"egg"},
+    "अंडा": {"egg"},
+    "अंडे": {"egg"},
+    "kaju": {"tree_nut"},
+    "काजू": {"tree_nut"},
+    "badam": {"tree_nut"},
+    "बादाम": {"tree_nut"},
+    "jhinga": {"shellfish"},
+    "झींगा": {"shellfish"},
+    "maida": {"gluten"},
+    "मैदा": {"gluten"},
+    "gehu": {"gluten"},
+    "गेहूं": {"gluten"},
 }
 
 ALLERGEN_WORDS = TRACKED_ALLERGENS | _ALLERGEN_WORDS.keys()

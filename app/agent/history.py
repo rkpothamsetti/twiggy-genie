@@ -34,16 +34,35 @@ async def open_session(db: AsyncSession, user_id: uuid.UUID, session_id: uuid.UU
     return session
 
 
+async def _read(db: AsyncSession, session_id: uuid.UUID) -> list[dict]:
+    rows = await db.scalars(
+        select(ChatMessage)
+        .where(ChatMessage.session_id == session_id)
+        .order_by(ChatMessage.position)
+    )
+    return [{"role": row.role, "content": row.content["blocks"]} for row in rows]
+
+
+async def spoken_lines(
+    db: AsyncSession, user_id: uuid.UUID, session_id: uuid.UUID
+) -> list[tuple[str, str]]:
+    """Only what the user and Genie said: no app data, tool calls or tool results."""
+    session = await open_session(db, user_id, session_id)
+    lines = []
+    for message in await _read(db, session.id):
+        texts = [block["text"] for block in message["content"] if block["type"] == "text"]
+        if message["role"] == "user":
+            texts = texts[:1]  # the second text is our own app data
+        if text := "\n".join(texts).strip():
+            lines.append((message["role"], text))
+    return lines
+
+
 async def begin_turn(
     db: AsyncSession, user_id: uuid.UUID, session_id: uuid.UUID | None
 ) -> Conversation:
     session = await open_session(db, user_id, session_id)
-    rows = await db.scalars(
-        select(ChatMessage)
-        .where(ChatMessage.session_id == session.id)
-        .order_by(ChatMessage.position)
-    )
-    messages = [{"role": row.role, "content": row.content["blocks"]} for row in rows]
+    messages = await _read(db, session.id)
     if len(messages) >= MAX_MESSAGES:
         raise AppError("CHAT_TOO_LONG", "This chat is very long. Please start a new one.", 409)
     pending = session.pending_confirmation

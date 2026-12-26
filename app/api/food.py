@@ -1,12 +1,18 @@
 """REST routes for food and orders. The website uses these; the rules live in the services."""
 
+import asyncio
+import time
 import uuid
+from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.api.deps import CurrentUser, LimiterDep, SettingsDep
+from app.db.session import DATABASE_TROUBLE
+from app.errors import AppError
 from app.services.carts import MAX_QUANTITY
 from app.services.catalogue import SearchFilters
 from app.services.shop import Shop
@@ -105,6 +111,39 @@ async def history(user: UserId, shop: ShopDep) -> list[OrderOut]:
 @router.get("/api/orders/{order_id}", tags=["orders"])
 async def track(order_id: uuid.UUID, user: UserId, shop: ShopDep) -> OrderOut:
     return await shop.track(user, order_id)
+
+
+@router.get("/api/orders/{order_id}/live", tags=["orders"], response_class=StreamingResponse)
+async def live(
+    order_id: uuid.UUID,
+    user: UserId,
+    shop: ShopDep,
+    settings: SettingsDep,
+    limiter: LimiterDep,
+) -> StreamingResponse:
+    """Server-sent events: one "order" event now and one at every change, until it is over."""
+    limiter.check(f"live:{user}", 20)
+    first = await shop.track(user, order_id)  # refuses before the stream starts
+
+    async def events() -> AsyncIterator[str]:
+        order, sent, quiet_since = first, None, time.monotonic()
+        # Every order ends by itself, so no stream can stay open for ever.
+        while True:
+            if order.status != sent:
+                yield f"event: order\ndata: {order.model_dump_json()}\n\n"
+                sent, quiet_since = order.status, time.monotonic()
+            elif time.monotonic() - quiet_since > 15:
+                yield ": still here\n\n"  # stops proxies from closing a quiet connection
+                quiet_since = time.monotonic()
+            if order.status in ("DELIVERED", "CANCELLED"):
+                return
+            await asyncio.sleep(settings.tracking_check_seconds)
+            try:
+                order = await shop.track(user, order_id)
+            except (AppError, *DATABASE_TROUBLE):
+                return  # the page connects again
+
+    return StreamingResponse(events(), media_type="text/event-stream")
 
 
 @router.post("/api/orders/{order_id}/cancel", tags=["orders"])
