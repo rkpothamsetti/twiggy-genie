@@ -16,7 +16,8 @@ class Settings(BaseSettings):
     public_base_url: str = "http://localhost:8000"
 
     db_pool_size: int = 20
-    db_pool_wait_seconds: float = 2
+    # The pool is our waiting line: in a burst, requests queue here for a free connection.
+    db_pool_wait_seconds: float = 10
     db_statement_timeout_ms: int = 3000
     db_lock_timeout_ms: int = 2000
 
@@ -28,7 +29,23 @@ class Settings(BaseSettings):
     login_per_minute_ip: int = 30
     signup_per_minute_ip: int = 10
     eval_token_per_minute_ip: int = 60
-    mcp_calls_per_minute_user: int = 120
+    calls_per_minute_user: int = 120
+
+    confirmation_minutes: int = 10
+    second_confirmation_above: int = 2000
+
+    # Delivery time: straight-line distance, made longer because roads bend, at a steady speed.
+    road_factor: float = 1.3
+    rider_km_per_hour: float = 25
+
+    # The order simulator: seconds after placing at which each status begins.
+    accepted_after_seconds: int = 30
+    preparing_after_seconds: int = 90
+    out_for_delivery_after_seconds: int = 150
+    delivered_after_seconds: int = 210
+
+    # Search may show prices this old. Cart, preview and place always read the database.
+    catalogue_cache_seconds: int = 30
 
     @field_validator("database_url")
     @classmethod

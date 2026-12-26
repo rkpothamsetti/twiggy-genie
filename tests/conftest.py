@@ -10,8 +10,11 @@ import time
 from collections.abc import Callable, Iterator
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
+from mcp import Client
+from mcp.client.streamable_http import streamable_http_client
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL", "postgresql://twiggy:twiggy_local_only@127.0.0.1:5433/twiggy_test"
@@ -87,3 +90,51 @@ def run_sql() -> Callable:
         return asyncio.run(go())
 
     return run
+
+
+@pytest.fixture
+def with_client(base_url: str) -> Callable:
+    """Runs some work with the official MCP client, connected over real HTTP."""
+
+    def run(token, work):
+        async def go():
+            headers = {"Authorization": f"Bearer {token}"}
+            async with httpx2.AsyncClient(headers=headers, timeout=20) as http:
+                transport = streamable_http_client(f"{base_url}/mcp", http_client=http)
+                async with Client(transport) as client:
+                    return await work(client)
+
+        return asyncio.run(go())
+
+    return run
+
+
+class Buyer:
+    """One test user talking to the MCP server."""
+
+    def __init__(self, token: str, with_client: Callable):
+        self.token = token
+        self._with_client = with_client
+
+    def raw(self, tool: str, **args):
+        return self._with_client(self.token, lambda c: c.call_tool(tool, args))
+
+    def ok(self, tool: str, **args) -> dict:
+        result = self.raw(tool, **args)
+        assert not result.is_error, result.content[0].text
+        return result.structured_content
+
+    def refused(self, tool: str, **args) -> str:
+        """The error text without the SDK's prefix. It starts with our error code."""
+        result = self.raw(tool, **args)
+        assert result.is_error, f"{tool} should have been refused"
+        return result.content[0].text.removeprefix(f"Error executing tool {tool}: ")
+
+
+@pytest.fixture
+def buyer(eval_token, with_client) -> Callable[..., Buyer]:
+    def make(**profile) -> Buyer:
+        defaults = {"diet": "nonveg", "allergens": [], "budget": None}
+        return Buyer(eval_token(**(defaults | profile)), with_client)
+
+    return make

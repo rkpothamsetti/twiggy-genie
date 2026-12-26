@@ -4,16 +4,15 @@ import logging
 import time
 import uuid
 
-from sqlalchemy.exc import DBAPIError
-from sqlalchemy.exc import TimeoutError as PoolTimeout
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.db.session import DATABASE_TROUBLE
+
 log = logging.getLogger("twiggy.requests")
 MAX_API_BODY_BYTES = 64 * 1024
 DOCS_PATHS = ("/docs", "/redoc")
-DATABASE_TROUBLE = (DBAPIError, PoolTimeout, OSError)
 
 
 class RequestGuard:

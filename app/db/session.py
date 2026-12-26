@@ -3,6 +3,8 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -11,6 +13,9 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.config import Settings
+
+# Every way the database can fail us. Callers answer "busy, try again".
+DATABASE_TROUBLE = (DBAPIError, PoolTimeout, OSError)
 
 
 class Database:

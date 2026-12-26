@@ -2,8 +2,8 @@
 
 Order food by talking to an AI assistant. The AI suggests, the code decides.
 
-**Status: skeleton.** Working now: accounts, profiles, tokens, `get_menu` and `view_cart`.
-The other 6 MCP tools are listed with their schemas but answer `NOT_IMPLEMENTED`.
+**Status:** accounts, the REST API and all 8 MCP tools work. The Genie chat page is not built yet,
+and there is no live site yet.
 
 ## Run it on your computer
 
@@ -55,6 +55,22 @@ The endpoint is `/mcp` (Streamable HTTP) with the header `Authorization: Bearer 
 }
 ```
 
+## Order something
+
+| Step | Tool | What happens |
+|---|---|---|
+| 1 | `search_restaurants` | Finds open restaurants with dishes this user may eat |
+| 2 | `add_to_cart` | Adds a dish. `mode: "set"` changes the quantity, and 0 removes it |
+| 3 | `preview_order` | Shows the total and returns a `confirmation_id`, valid for 10 minutes |
+| 4 | `place_order` | Needs that `confirmation_id`. Works once |
+| 5 | `track_order`, `cancel_order` | Follow the order, or cancel it before the kitchen starts |
+
+`place_order` answers `needs_second_confirmation` when the total is above ₹2,000, above the user's
+budget, or when the user has an allergy our data does not track. No order exists at that point: ask
+the user again, then call it with `second_confirmation_id`.
+
+Refusals start with a code, for example `ALLERGEN_BLOCKED` or `CONFIRMATION_INVALID`.
+
 ## Tests
 
 ```sh
@@ -67,6 +83,27 @@ they use a separate database, which you create once:
 ```sh
 docker compose exec db createdb -U twiggy twiggy_test
 ```
+
+### Load test
+
+Start a server with `EVAL_TOKEN_PER_MINUTE_IP=100000`, then:
+
+```sh
+python -m scripts.load_test --url http://127.0.0.1:8000
+```
+
+300 users act at the same moment, and each sends `place_order` twice. Result on 26 December 2026,
+with the server, database and test all on one Windows laptop (two runs):
+
+| Step | Requests at once | All finished in | Median wait | Errors |
+|---|---|---|---|---|
+| Search | 300 | 4.3 to 4.6 s | 2.9 to 3.1 s | 0 |
+| Add to cart | 300 | 6.4 to 6.5 s | 3.4 to 3.5 s | 0 |
+| Preview | 300 | 5.5 to 5.9 s | 3.4 to 3.9 s | 0 |
+| Place, twice each | 600 | 6.5 to 9.0 s | 3.3 to 5.2 s | 0 |
+| Track | 300 | 5.6 to 6.0 s | 3.5 to 3.8 s | 0 |
+
+Exactly 300 orders were made each time.
 
 ## Settings
 

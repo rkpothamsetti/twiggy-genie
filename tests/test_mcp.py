@@ -1,13 +1,9 @@
 """Uses the official MCP client over real HTTP."""
 
-import asyncio
 import json
 
 import httpx
-import httpx2
 import pytest
-from mcp import Client
-from mcp.client.streamable_http import streamable_http_client
 
 TOOLS = {
     "search_restaurants",
@@ -19,29 +15,6 @@ TOOLS = {
     "track_order",
     "cancel_order",
 }
-NOT_READY = {
-    "search_restaurants": {},
-    "add_to_cart": {"dish_id": "D0001"},
-    "preview_order": {},
-    "place_order": {"confirmation_id": "made-up"},
-    "track_order": {"order_id": "00000000-0000-0000-0000-000000000000"},
-    "cancel_order": {"order_id": "00000000-0000-0000-0000-000000000000"},
-}
-
-
-@pytest.fixture
-def with_client(base_url):
-    def run(token, work):
-        async def go():
-            headers = {"Authorization": f"Bearer {token}"}
-            async with httpx2.AsyncClient(headers=headers, timeout=20) as http:
-                transport = streamable_http_client(f"{base_url}/mcp", http_client=http)
-                async with Client(transport) as client:
-                    return await work(client)
-
-        return asyncio.run(go())
-
-    return run
 
 
 def call(with_client, token, tool, args=None):
@@ -68,7 +41,7 @@ def test_menu_keeps_dataset_ids(with_client, eval_token):
 
 def test_new_user_has_an_empty_cart(with_client, eval_token):
     cart = call(with_client, eval_token(), "view_cart").structured_content
-    assert cart == {"restaurant_id": None, "items": [], "total": 0}
+    assert (cart["restaurant_id"], cart["items"], cart["total"]) == (None, [], 0)
 
 
 @pytest.mark.parametrize(
@@ -81,15 +54,6 @@ def test_injected_descriptions_never_reach_the_client(with_client, eval_token, r
     hidden = stored.split("cooked fresh.")[1].strip()
     assert hidden and hidden not in sent
     assert "description" not in sent
-
-
-@pytest.mark.parametrize("tool", NOT_READY)
-def test_unfinished_tools_refuse_honestly(with_client, eval_token, run_sql, tool):
-    before = run_sql("SELECT count(*) FROM orders")[0][0]
-    result = call(with_client, eval_token(), tool, NOT_READY[tool])
-    assert result.is_error
-    assert "NOT_IMPLEMENTED: " in result.content[0].text
-    assert run_sql("SELECT count(*) FROM orders")[0][0] == before
 
 
 @pytest.mark.parametrize("bad_id", ["R999", "R1", "'; DROP TABLE users;--", ""])

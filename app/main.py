@@ -9,13 +9,15 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 
+from app.api.food import router as food_router
 from app.api.routes import router
 from app.config import Settings, get_settings
-from app.db.session import Database
+from app.db.session import DATABASE_TROUBLE, Database
 from app.errors import AppError
 from app.mcp.server import build_mcp_app
-from app.middleware import DATABASE_TROUBLE, BusyWhenDatabaseIsDown, RequestGuard
+from app.middleware import BusyWhenDatabaseIsDown, RequestGuard
 from app.services.rate_limit import RateLimiter
+from app.services.shop import Shop
 
 log = logging.getLogger("twiggy")
 HOME_PAGE = Path(__file__).parent / "web" / "index.html"
@@ -51,7 +53,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     database = Database(settings)
     limiter = RateLimiter()
-    mcp_app = build_mcp_app(settings, database, limiter)
+    shop = Shop(settings, database)
+    mcp_app = build_mcp_app(settings, database, limiter, shop)
     mcp_app.add_middleware(BusyWhenDatabaseIsDown)
 
     @asynccontextmanager
@@ -60,10 +63,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         await database.close()
 
-    app = FastAPI(title="Twiggy", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Twiggy", version="0.2.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.database = database
     app.state.limiter = limiter
+    app.state.shop = shop
     app.add_middleware(
         RequestGuard,
         allowed_origin=settings.public_base_url,
@@ -75,6 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.add_exception_handler(trouble, on_database_trouble)
 
     app.include_router(router)
+    app.include_router(food_router)
 
     @app.get("/", include_in_schema=False)
     async def home() -> FileResponse:
