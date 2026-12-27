@@ -171,6 +171,16 @@
       </form>
     </dialog>
 
+    <dialog id="pay-dialog" class="small" aria-labelledby="pay-title">
+      <h2 id="pay-title">How you pay</h2>
+      <p class="spot chosen"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#cash"/></svg>
+        <span>Pay on delivery<small class="hint">Give <b id="pay-amount"></b> to the rider</small></span></p>
+      <div class="row">
+        <button type="button" class="quiet" data-close>Not yet</button>
+        <button type="button" class="primary" id="pay-yes">Place order</button>
+      </div>
+    </dialog>
+
     <dialog id="address-dialog" aria-labelledby="address-title">
       <form id="address-form">
         <h2 id="address-title">Where should we deliver?</h2>

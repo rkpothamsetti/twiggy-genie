@@ -551,11 +551,24 @@ async function openReview(problem = "") {
       make("section", { className: "card" },
         make("h2", { text: "Deliver to" }),
         make("p", { className: "deliver-to" }, ...addressLine()))),
-    billTicket("Your bill", slip(preview), "Place order", preview.confirmation_id, problem)));
+    billTicket("Your bill", slip(preview), "Place order", preview.confirmation_id, problem, preview.cart.total)));
 }
 
-function billTicket(title, children, yes, id, problem = "") {
-  const place = make("button", { type: "button", className: "primary", text: yes, onclick: () => placeOrder(id, place) });
+// The only way to pay. Nothing is ordered until the button in this window is pressed.
+function askToPay(total, order) {
+  $("pay-amount").textContent = rupees(total);
+  $("pay-yes").onclick = () => {
+    $("pay-dialog").close();
+    order();
+  };
+  $("pay-dialog").showModal();
+  $("pay-yes").focus();
+}
+
+// With a total, the payment window opens first. The second question of a big order has none.
+function billTicket(title, children, yes, id, problem = "", total = null) {
+  const order = () => placeOrder(id, place);
+  const place = make("button", { type: "button", className: "primary", text: yes, onclick: () => (total === null ? order() : askToPay(total, order)) });
   return make("div", { className: "ticket" }, make("h2", { text: title }), ...children,
     make("p", { className: "problem", role: "alert", text: problem }),
     make("div", { className: "row" }, place));
@@ -702,11 +715,12 @@ function dishLines(items) {
 const totalLine = (amount) => make("p", { className: "total" },
   make("span", { text: "Total" }), make("span", { text: rupees(amount) }));
 
-function answerButtons(yes) {
+function answerButtons(yes, total = null) {
+  const order = () => say("Yes");
   return make("div", { className: "row" },
     make("button", { type: "button", text: "Not yet", onclick: retirePreviews }),
     // The same path as typing it: the server checks this yes against the preview.
-    make("button", { type: "button", className: "primary", text: yes, onclick: () => say("Yes") }));
+    make("button", { type: "button", className: "primary", text: yes, onclick: () => (total === null ? order() : askToPay(total, order)) }));
 }
 
 const slip = (preview) => [
@@ -721,7 +735,7 @@ function showPreview(preview) {
   add(make("div", { className: "ticket" },
     make("h2", { text: preview.cart.restaurant_name }),
     ...slip(preview),
-    answerButtons("Place order")));
+    answerButtons("Place order", preview.cart.total)));
 }
 
 function showAskAgain({ reasons }) {
@@ -997,7 +1011,7 @@ function showOrder(order) {
           canCancel && make("button", { type: "button", text: "Cancel order", onclick: () => cancel(order) })),
         make("section", { className: "card" },
           make("h2", { text: order.restaurant_name }), dishLines(order.items), totalLine(order.total),
-          make("p", { className: "hint", text: `To ${order.address}` }))),
+          make("p", { className: "hint", text: `To ${order.address}. Pay on delivery.` }))),
       map && make("figure", { className: "card map" }, map.element,
         make("figcaption", { className: "hint", text: `About ${map.km} km by road. Direction and distance are real, the streets are drawn.` }))));
   clearInterval(riding);

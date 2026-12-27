@@ -129,8 +129,11 @@ legend { padding: 0; margin-bottom: 8px; }
 .spot { display: grid; grid-template-columns: auto 18px 1fr; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
 .spot input { width: 16px; height: 16px; margin: 0; accent-color: var(--leaf); }
 .spot small { display: block; }
+p.spot { grid-template-columns: 18px 1fr; cursor: default; }
+.small { width: min(360px, calc(100vw - 32px)); }
+.small .row .primary { flex: 1; }
 .spot:hover { border-color: var(--soft); }
-.spot:has(:checked) { background: var(--leaf-tint); border-color: var(--leaf); }
+.spot:has(:checked), .spot.chosen { background: var(--leaf-tint); border-color: var(--leaf); }
 
 /* ---------- restaurants and menus ---------- */
 .app { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; width: min(1280px, 100%); margin: 0 auto; padding: 24px clamp(16px, 3vw, 32px) 96px; }
