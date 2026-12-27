@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
-from app.db.models import Order, OrderItem, Restaurant
+from app.db.models import Dish, Order, OrderItem, Restaurant
 from app.errors import AppError
 
 
@@ -17,6 +17,7 @@ class OrderView:
     order: Order
     restaurant: Restaurant
     items: list[OrderItem]
+    veg_types: dict[str, str]  # by dish ID
     status: str
     timeline: list[tuple[str, datetime]]
 
@@ -45,15 +46,20 @@ def status_of(settings: Settings, order: Order, now: datetime) -> str:
 
 async def _view(db: AsyncSession, settings: Settings, order: Order) -> OrderView:
     restaurant = await db.get_one(Restaurant, order.restaurant_id)
-    items = await db.scalars(
-        select(OrderItem).where(OrderItem.order_id == order.id).order_by(OrderItem.dish_id)
+    found = await db.execute(
+        select(OrderItem, Dish.veg_type)
+        .join(Dish, Dish.id == OrderItem.dish_id)
+        .where(OrderItem.order_id == order.id)
+        .order_by(OrderItem.dish_id)
     )
+    rows = found.all()
+    veg_types = {item.dish_id: veg_type for item, veg_type in rows}
     timeline = timeline_of(settings, order.placed_at)
     if order.cancelled_at is not None:
         timeline = [step for step in timeline if step[1] <= order.cancelled_at]
         timeline.append(("CANCELLED", order.cancelled_at))
     status = status_of(settings, order, datetime.now(UTC))
-    return OrderView(order, restaurant, list(items), status, timeline)
+    return OrderView(order, restaurant, [item for item, _ in rows], veg_types, status, timeline)
 
 
 async def track(

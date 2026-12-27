@@ -73,6 +73,9 @@ old "yes" worthless. Joining, changing the cart and ordering all wait for the sa
 - All text goes in with `textContent`, and the security policy allows scripts only from our own
   address, so text from a menu or an AI cannot run as code.
 - Members have an `HttpOnly` cookie. Guests have a token kept for one browser tab.
+- The preview looks like a kitchen order slip, and every dish shows the veg or non-veg mark used on
+  Indian menus. While a slip waits for a yes, its button is the only green one.
+- The font, Instrument Sans (SIL Open Font License), is served from our own address.
 - The "Place order" button sends "Yes" to the chat. There is one way to order, with one set of checks.
 
 ## Decisions so far

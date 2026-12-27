@@ -114,7 +114,7 @@ async function submit(form, work) {
 
 const TABS = {
   guest: ["Start chatting", "No account needed. This makes a test user for this browser tab."],
-  signup: ["Create account", "Your orders and food rules are kept."],
+  signup: ["Create account", "Your orders and food rules are kept"],
   login: ["Log in", ""],
 };
 let tab = "guest";
@@ -291,9 +291,17 @@ function retirePreviews() {
   }
 }
 
+// The square mark that Indian menus put beside every dish.
+const MARKS = { veg: "Veg", egg: "Contains egg", nonveg: "Non-veg" };
+const mark = (kind) => make("span", {
+  className: `mark ${kind}`, role: "img", ariaLabel: MARKS[kind], title: MARKS[kind],
+});
+
 function dishLines(items) {
   return make("ul", { className: "lines" }, ...items.map((item) => make("li", {},
+    mark(item.veg_type),
     make("span", { text: `${item.quantity} × ${item.name}` }),
+    make("span"),
     make("span", { className: "price", text: rupees(item.unit_price * item.quantity) }))));
 }
 
@@ -411,7 +419,7 @@ $("message").addEventListener("keydown", (event) => {
 
 function showCart(cart) {
   if (!cart?.items.length) {
-    $("cart").replaceChildren(make("p", { className: "hint", text: "Empty. Ask Genie for something tasty." }));
+    $("cart").replaceChildren(make("p", { className: "hint", text: "Empty. Dishes you choose with Genie appear here." }));
     return;
   }
   const lines = cart.items.map((item) => {
@@ -420,12 +428,13 @@ function showCart(cart) {
       onclick: () => setQuantity(item.dish_id, quantity),
     });
     return make("li", {},
+      mark(item.veg_type),
       make("span", { text: item.name }),
-      make("span", { className: "price", text: rupees(item.line_total) }),
       make("div", { className: "stepper" },
         step(item.quantity - 1, "One less", "−"),
         make("output", { text: item.quantity }),
-        step(item.quantity + 1, "One more", "+")));
+        step(item.quantity + 1, "One more", "+")),
+      make("span", { className: "price", text: rupees(item.line_total) }));
   });
   const mayOrder = !group || group.you_are_host;
   $("cart").replaceChildren(
@@ -435,7 +444,7 @@ function showCart(cart) {
     ...cart.warnings.map((text) => make("p", { className: "warning", text })),
     mayOrder
       ? make("button", { type: "button", className: "primary", text: "Review order", onclick: () => say("Show me the preview of my order") })
-      : make("p", { className: "hint", text: "The person who started the group places the order." }));
+      : make("p", { className: "hint", text: "The person who started the group places the order" }));
 }
 
 async function loadCart() {
@@ -544,7 +553,7 @@ $("profile-form").addEventListener("submit", (event) => {
     showProfile(event.target, await api("PUT", "/api/profile", profile));
     $("profile-dialog").close();
     retirePreviews();
-    note("Your food rules are saved.");
+    note("Your food rules are saved");
     loadCart();
   });
 });
@@ -563,7 +572,7 @@ function showGroup(now) {
   group = now;
   clearInterval(groupTimer);
   $("group-card").hidden = !group;
-  if (ended) note("The group order has ended.");
+  if (ended) note("The group order has ended");
   if (!group) return;
   // Friends change the same cart, so look regularly.
   groupTimer = setInterval(() => { if (!document.hidden) { loadGroup(); loadCart(); } }, 5000);
@@ -571,7 +580,7 @@ function showGroup(now) {
   $("group-card").replaceChildren(
     make("h2", { text: `Group order, ${group.people} ${group.people === 1 ? "person" : "people"}` }),
     make("p", { className: "group-code", text: group.code }),
-    make("p", { className: "hint", text: "Friends join with this code." }),
+    make("p", { className: "hint", text: "Friends join with this code" }),
     make("p", { className: "hint", text: `Every dish must fit: ${rules.join(", ")}` }),
     make("button", { type: "button", text: group.you_are_host ? "Close the group" : "Leave the group", onclick: leaveGroup }));
 }

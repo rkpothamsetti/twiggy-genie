@@ -68,6 +68,7 @@ class MenuOut(BaseModel):
 class CartItemOut(BaseModel):
     dish_id: str
     name: str
+    veg_type: VegType
     unit_price: int
     quantity: int
     line_total: int
@@ -100,6 +101,7 @@ class TimelineStep(BaseModel):
 class OrderItemOut(BaseModel):
     dish_id: str
     name: str
+    veg_type: VegType
     unit_price: int
     quantity: int
 
@@ -193,6 +195,7 @@ def cart_out(cart: CartView) -> CartOut:
             CartItemOut(
                 dish_id=line.dish.id,
                 name=line.dish.name,
+                veg_type=line.dish.veg_type,
                 unit_price=line.dish.price,
                 quantity=line.quantity,
                 line_total=line.total,
@@ -227,6 +230,7 @@ def order_out(view: OrderView) -> OrderOut:
             OrderItemOut(
                 dish_id=item.dish_id,
                 name=item.name,
+                veg_type=view.veg_types[item.dish_id],
                 unit_price=item.unit_price,
                 quantity=item.quantity,
             )

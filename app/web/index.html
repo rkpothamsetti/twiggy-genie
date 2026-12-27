@@ -22,16 +22,27 @@
 
     <main id="welcome" class="welcome" hidden>
       <section class="pitch">
-        <h1>Tell Genie what you feel like eating.</h1>
-        <p>Genie searches real menus, fills your cart and orders only after you say yes. Your diet
-          and allergies are checked by code on every dish.</p>
+        <h1>Tell Genie what you feel like eating</h1>
+        <p>Genie searches 120 restaurants in 6 cities, fills your cart and orders only after you say
+          yes. Every dish is checked against your diet and allergies.</p>
+      </section>
+      <section class="sample" aria-label="Example">
         <ul class="examples">
           <li>“Something spicy under ₹300, no peanuts”</li>
           <li>“Make it two, and swap the paneer for something milder”</li>
           <li>“Mujhe halka khana chahiye, 250 ke andar”</li>
         </ul>
+        <div class="ticket">
+          <p class="hint">Example order</p>
+          <h2>Sweet Corner 85</h2>
+          <ul class="lines">
+            <li><span class="mark veg" role="img" aria-label="Veg"></span>1 × Mysore Masala Dosa<span></span><span class="price">₹272</span></li>
+          </ul>
+          <p class="total"><span>Total</span><span>₹272</span></p>
+          <p class="hint">19 min to Bengaluru, placed only after your yes</p>
+        </div>
       </section>
-      <section class="card">
+      <section class="card enter">
         <div class="tabs" role="tablist" aria-label="How to start">
           <button type="button" role="tab" id="tab-guest" aria-controls="enter" aria-selected="true">Try it now</button>
           <button type="button" role="tab" id="tab-signup" aria-controls="enter" aria-selected="false" tabindex="-1">Sign up</button>
@@ -43,7 +54,7 @@
             <label>Password
               <input name="password" type="password" minlength="10" maxlength="128">
             </label>
-            <p class="hint" id="password-hint">At least 10 characters.</p>
+            <p class="hint" id="password-hint">At least 10 characters</p>
           </div>
           <div id="enter-profile"></div>
           <p class="problem" role="alert"></p>
@@ -58,7 +69,7 @@
         <div id="messages" class="messages" role="log" aria-live="polite" tabindex="0"></div>
         <form id="composer" class="composer">
           <button type="button" id="mic" class="round" aria-pressed="false" aria-label="Speak your message" title="Speak your message" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4Zm7-4a7 7 0 0 1-6 6.9V21h-2v-3.1A7 7 0 0 1 5 11h2a5 5 0 0 0 10 0h2Z"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>
           </button>
           <label class="hidden-label" for="message">Message to Genie</label>
           <textarea id="message" rows="1" maxlength="1000" placeholder="Ask for food" enterkeyhint="send"></textarea>
@@ -92,7 +103,7 @@
     <dialog id="profile-dialog" aria-labelledby="profile-title">
       <form id="profile-form">
         <h2 id="profile-title">My food rules</h2>
-        <p class="hint">Genie can never order a dish that breaks these.</p>
+        <p class="hint">Genie can never order a dish that breaks these</p>
         <div id="profile-fields"></div>
         <label id="address-field">Delivery address
           <input name="address" maxlength="300" autocomplete="street-address">
@@ -137,6 +148,7 @@
 
     <template id="profile-template">
       <div class="fields">
+        <div class="pair">
         <label>Diet
           <select name="diet">
             <option value="veg">Vegetarian</option>
@@ -151,6 +163,7 @@
             <option>Hyderabad</option><option>Mumbai</option><option>Pune</option>
           </select>
         </label>
+        </div>
         <fieldset>
           <legend>Allergies</legend>
           <label><input type="checkbox" name="allergen" value="dairy"> Dairy</label>
@@ -161,8 +174,10 @@
           <label><input type="checkbox" name="allergen" value="egg"> Egg</label>
           <label><input type="checkbox" name="allergen" value="shellfish"> Shellfish</label>
         </fieldset>
-        <label>Other allergies <input name="other" maxlength="200" placeholder="For example sesame, mustard"></label>
+        <div class="pair">
+        <label>Other allergies <input name="other" maxlength="200" placeholder="Sesame, mustard"></label>
         <label>Usual budget in ₹ <input name="budget" type="number" min="1" max="1000000" inputmode="numeric" placeholder="Optional"></label>
+        </div>
       </div>
     </template>
     <noscript><p class="card">Twiggy Genie needs JavaScript.</p></noscript>

@@ -74,6 +74,21 @@ def test_a_whole_order(buyer, orders_of):
         assert cancelled["status"] == "CANCELLED"
 
 
+@pytest.mark.parametrize("kind", ["veg", "egg", "nonveg"])
+def test_every_dish_carries_its_veg_mark(buyer, kind):
+    me = buyer(diet="nonveg")
+    dish = min(
+        dishes("Bengaluru", allergens=[], veg_type=kind) or dishes("Bengaluru", veg_type=kind),
+        key=lambda d: d["price"],
+    )
+    cart = me.ok("add_to_cart", dish_id=dish["id"])
+    assert cart["items"][0]["veg_type"] == kind
+    preview = me.ok("preview_order")
+    assert preview["cart"]["items"][0]["veg_type"] == kind
+    order = me.ok("place_order", confirmation_id=preview["confirmation_id"])["order"]
+    assert order["items"][0]["veg_type"] == kind
+
+
 def test_cart_edits(buyer):
     me = buyer()
     other = next(d for d in dishes("Bengaluru") if d["restaurant_id"] != CHEAP["restaurant_id"])
