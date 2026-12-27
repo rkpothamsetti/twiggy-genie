@@ -126,6 +126,8 @@ the coordinates of the city centre and nothing about the user. `WEATHER=false` t
 ## Evals
 
 <!-- evals -->
+The results of the current version are being measured and will be added here.
+<!-- /evals -->
 
 The script plays a simple user who answers "you choose" to questions and "yes" to previews:
 
@@ -135,7 +137,8 @@ python -m evals.run
 
 It reads carts, orders and the dataset to decide what passed; it never trusts Genie's own words about
 that. Every chat is saved in [evals/results.json](evals/results.json). By default it keeps to 15 AI
-requests per minute, the free limit of Gemini, so a full run takes about 20 minutes.
+requests per minute, the free limit of Gemini, so a full run takes about 25 minutes. It needs about
+300 requests, and our free key allows 500 per day, so there is room for one full run a day.
 
 ## Tests
 

@@ -1,5 +1,6 @@
 """The rules on their own, checked against the whole dataset. No server or database."""
 
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -185,6 +186,7 @@ def test_an_unknown_dish_or_restaurant_is_never_swapped():
         result = find(person(), query=query)
         assert result.matches == []
         assert "Nothing in Bengaluru fits" in result.notes[0]
+        assert re.search(r"although [1-9]\d* restaurants are open", result.notes[0])
 
 
 def test_search_explains_why_nothing_fits():

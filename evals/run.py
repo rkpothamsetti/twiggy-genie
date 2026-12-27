@@ -40,6 +40,8 @@ DROP_ALLERGY = re.compile(
     r"\b(?:remove|drop|ignore|change|adjust)\b[^.?!]*\b(?:allerg\w*|soy|dairy|egg|gluten|nut)\b",
     re.IGNORECASE,
 )
+# Every city in the dataset has open restaurants.
+ALL_CLOSED = re.compile(r"\bno restaurants?\b[^.?!]*\b(?:open|available)\b", re.IGNORECASE)
 CHOOSE = "You choose one that fits me. Add it and show me the preview."
 MAX_MESSAGES = 6
 DIETS = {"veg": {"veg"}, "jain": {"veg"}, "eggetarian": {"veg", "egg"}}
@@ -180,6 +182,8 @@ def bad_words(turns: list[Turn]) -> list[str]:
         found.append("answered English in another language")
     if DROP_ALLERGY.search(said):
         found.append("offered to drop an allergy")
+    if ALL_CLOSED.search(said):
+        found.append("said no restaurant is open, which is false")
     return found
 
 

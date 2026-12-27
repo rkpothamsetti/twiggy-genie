@@ -159,7 +159,14 @@ def search(
 
     notes = []
     if not matches:
-        notes.append(f"Nothing in {profile.city} fits. Say so, and offer to change a filter.")
+        # Say what is true, or the AI guesses a reason, such as "every restaurant is closed".
+        open_now = len({r.id for r, _ in menus if not restaurant_problem(eater, r)})
+        notes.append(
+            f"Nothing in {profile.city} fits this search, although {open_now} restaurants are open."
+            " Say so, and offer other food, or another price or time. Allergies and diet stay."
+        )
+        if filters.max_price is not None:
+            notes.append(f"Only dishes up to ₹{filters.max_price} were searched.")
         if "ALLERGEN_BLOCKED" in blocked:
             notes.append("Some dishes matched but contain an allergen this user must avoid.")
         if "DIET_BLOCKED" in blocked:
