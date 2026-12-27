@@ -66,6 +66,29 @@ class ProfileOut(BaseModel):
     budget: int | None
 
 
+class AddressBody(BaseModel):
+    """A spot from the list, the user's own words, or both."""
+
+    spot: str | None = Field(default=None, max_length=40)
+    details: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=200, pattern=r"^[^\x00-\x1f]*$")
+    ] = ""
+
+
+class SpotOut(BaseModel):
+    id: str
+    name: str
+    area: str
+
+
+class AddressOut(BaseModel):
+    city: str
+    address: str | None
+    spot: str | None
+    details: str
+    spots: list[SpotOut]
+
+
 class TokenOut(BaseModel):
     token: str
 

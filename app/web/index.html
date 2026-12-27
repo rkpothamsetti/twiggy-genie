@@ -80,6 +80,7 @@
       <!-- No id here may match an address such as #review, or the browser would scroll to it. -->
       <section id="browse" class="browse" aria-label="Restaurants" hidden>
         <h1 id="browse-title">Restaurants</h1>
+        <p class="deliver-to"></p>
         <form id="filters" class="filters" role="search">
           <label class="hidden-label" for="query">Search for a dish or cuisine</label>
           <span class="search"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#search"/></svg>
@@ -162,13 +163,25 @@
         <h2 id="profile-title">My food rules</h2>
         <p class="hint">Genie can never order a dish that breaks these</p>
         <div id="profile-fields"></div>
-        <label id="address-field">Delivery address
-          <input name="address" maxlength="300" autocomplete="street-address">
-        </label>
         <p class="problem" role="alert"></p>
         <div class="row">
           <button type="button" class="quiet" data-close>Close</button>
           <button class="primary" id="save-profile">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="address-dialog" aria-labelledby="address-title">
+      <form id="address-form">
+        <h2 id="address-title">Where should we deliver?</h2>
+        <fieldset id="spots" class="spots" aria-label="Places"></fieldset>
+        <label><span id="details-label"></span>
+          <input name="details" maxlength="200" autocomplete="street-address" placeholder="Flat 302, Lake View">
+        </label>
+        <p class="problem" role="alert"></p>
+        <div class="row">
+          <button type="button" class="quiet" data-close>Close</button>
+          <button class="primary">Deliver here</button>
         </div>
       </form>
     </dialog>

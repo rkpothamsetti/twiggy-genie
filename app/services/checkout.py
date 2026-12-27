@@ -13,6 +13,7 @@ from app.config import Settings
 from app.db.models import Confirmation, Order, OrderItem, Profile, Restaurant
 from app.errors import AppError
 from app.services import carts, groups
+from app.services.addresses import address_of
 from app.services.carts import CartLine, CartView
 from app.services.delivery import eta_minutes, travel_minutes
 from app.services.guardrails import Eater, dish_problem, restaurant_problem, unverified_warning
@@ -34,7 +35,7 @@ class Checkout:
 
     @property
     def address(self) -> str:
-        return self.profile.address_text or f"City centre, {self.profile.city}"
+        return address_of(self.profile)
 
     def fingerprint(self) -> str:
         """Changes if anything the user agreed to changes."""
@@ -160,7 +161,10 @@ async def preview(
     reasons = checkout.reasons_to_ask_twice(settings)
     warnings = list(reasons)
     if checkout.profile.address_text is None:
-        warnings.append(f"No address is saved, so this goes to: {checkout.address}.")
+        warnings.append(
+            f"No address is saved, so this goes to: {checkout.address}. "
+            "The user can choose an address on the Twiggy website."
+        )
     travel = travel_minutes(settings, checkout.profile, restaurant)
     eta = eta_minutes(max(line.dish.prep_minutes for line in checkout.lines), travel)
     cart = CartView(restaurant, checkout.lines, eta, [])

@@ -90,6 +90,10 @@ old "yes" worthless. Joining, changing the cart and ordering all wait for the sa
   Back button works everywhere. Genie is a panel over every page, so a chat survives page changes.
 - A new preview cancels the older one. If Genie makes one while the review page is open, the page
   asks for a new preview, so "Place order" always belongs to the bill on screen.
+- The address is one of three spots in the user's city, their own words, or both. A spot has a real
+  position, so time and map are right for that area. A typed address counts from the city centre,
+  because we use no map service. A token for `/mcp` cannot change it, so an assistant that was
+  tricked cannot send the food somewhere else. A new address cancels every older preview.
 - `scripts/draw_food.py` draws one picture for each of the 46 dishes. They are drawings on purpose:
   a photo would promise food that the restaurant never showed us.
 - The preview looks like a kitchen order slip, and every dish shows the veg or non-veg mark used on

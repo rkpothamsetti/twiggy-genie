@@ -120,6 +120,18 @@ legend { padding: 0; margin-bottom: 8px; }
 .resume { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
 #rules-title { margin-bottom: 16px; }
 
+/* ---------- the delivery address ---------- */
+.deliver-to { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.deliver-to .icon { color: var(--soft); }
+.deliver-to > span { min-width: 0; overflow-wrap: anywhere; }
+.link { flex: none; min-height: 32px; padding: 4px 8px; border: 0; background: none; color: var(--leaf); text-decoration: underline; text-underline-offset: 3px; }
+.spots { display: grid; }
+.spot { display: grid; grid-template-columns: auto 18px 1fr; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.spot input { width: 16px; height: 16px; margin: 0; accent-color: var(--leaf); }
+.spot small { display: block; }
+.spot:hover { border-color: var(--soft); }
+.spot:has(:checked) { background: var(--leaf-tint); border-color: var(--leaf); }
+
 /* ---------- restaurants and menus ---------- */
 .app { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; width: min(1280px, 100%); margin: 0 auto; padding: 24px clamp(16px, 3vw, 32px) 96px; }
 .app.wide { display: block; max-width: 1040px; }

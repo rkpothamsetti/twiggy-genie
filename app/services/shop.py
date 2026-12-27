@@ -8,6 +8,7 @@ from app.db.models import Profile
 from app.db.session import Database
 from app.errors import AppError
 from app.services import carts, catalogue, checkout, delivery, groups, orders
+from app.services.addresses import address_of
 
 
 class Shop:
@@ -80,9 +81,11 @@ class Shop:
 
     async def route(self, user_id: uuid.UUID, order_id: uuid.UUID) -> shapes.RouteOut:
         async with self._database.transaction() as db:
-            restaurant = (await orders.track(db, self._settings, user_id, order_id)).restaurant
+            view = await orders.track(db, self._settings, user_id, order_id)
             profile = await db.get_one(Profile, user_id)
-        if profile.city != restaurant.city:  # the user has moved since this order
+        restaurant = view.restaurant
+        # The profile has the position of the newest address only.
+        if profile.city != restaurant.city or address_of(profile) != view.order.address:
             raise AppError("NOT_FOUND", "There is no map for this order.", status=404)
         return shapes.RouteOut(
             restaurant=shapes.PointOut(lat=restaurant.lat, lng=restaurant.lng),

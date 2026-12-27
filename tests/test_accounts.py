@@ -4,6 +4,10 @@ import uuid
 import httpx
 import pytest
 
+from app.services.addresses import SPOTS
+from app.services.delivery import distance_km
+from app.services.food_rules import CITY_CENTRES
+
 PROFILE = {"diet": "veg", "allergens": ["peanut"], "city": "Pune", "budget": 400}
 PASSWORD = "correct horse battery"
 
@@ -158,3 +162,54 @@ def test_eval_token_rejects_bad_profiles(base_url, change):
     response = httpx.post(f"{base_url}/api/eval/token", json=body)
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "INVALID_INPUT"
+
+
+def test_every_spot_is_inside_its_city():
+    for city, spots in SPOTS.items():
+        lat, lng = CITY_CENTRES[city]
+        assert len({s.id for s in spots}) == 3
+        assert all(distance_km(lat, lng, s.lat, s.lng) < 15 for s in spots)
+    assert set(SPOTS) == set(CITY_CENTRES)
+
+
+def test_an_address_is_saved_and_used_by_the_preview(web, base_url):
+    new_account(web)
+    start = web.get("/api/address").json()
+    assert start["address"] is None and len(start["spots"]) == 3
+    dish = web.get("/api/restaurants?limit=1").json()["restaurants"][0]["matching_dishes"][0]
+    web.put(f"/api/cart/items/{dish['dish_id']}", json={"quantity": 1})
+    old = web.post("/api/orders/preview", json={}).json()
+    assert any("No address" in w for w in old["warnings"])
+
+    body = {"spot": "kothrud", "details": " Flat 302 "}
+    saved = web.put("/api/address", json=body).json()
+    assert saved["address"] == "Flat 302, Kothrud, Paud Road, Pune"
+    assert (saved["spot"], saved["details"]) == ("kothrud", "Flat 302")
+    # The old preview was for another address, so it cannot be used any more.
+    late = web.post("/api/orders", json={"confirmation_id": old["confirmation_id"]})
+    assert late.status_code == 409
+    new = web.post("/api/orders/preview", json={}).json()
+    assert new["address"] == saved["address"]
+    assert not any("No address" in w for w in new["warnings"])
+    order = web.post("/api/orders", json={"confirmation_id": new["confirmation_id"]}).json()[
+        "order"
+    ]
+    route = f"/api/orders/{order['order_id']}/route"
+    assert web.get(route).json()["customer"] == {"lat": 18.507, "lng": 73.808}
+
+    typed = web.put("/api/address", json={"details": "12 Lake Road"}).json()
+    assert typed["address"] == "12 Lake Road, Pune"
+    assert (typed["spot"], typed["details"]) == (None, "12 Lake Road")
+    assert web.get(route).status_code == 404  # the map would show the wrong home
+
+
+def test_who_and_what_may_change_an_address(web, base_url, eval_token):
+    new_account(web)
+    for body in ({}, {"details": "  "}, {"spot": "hitec-city"}, {"details": "a\u0000b"}):
+        assert web.put("/api/address", json=body).status_code == 422
+    url = f"{base_url}/api/address"
+    assistant = {"Authorization": f"Bearer {web.post('/api/tokens').json()['token']}"}
+    assert httpx.put(url, headers=assistant, json={"spot": "kothrud"}).status_code == 403
+    guest = {"Authorization": f"Bearer {eval_token(city='Hyderabad')}"}
+    assert httpx.put(url, headers=guest, json={"spot": "hitec-city"}).status_code == 200
+    assert httpx.get(url).status_code == 401

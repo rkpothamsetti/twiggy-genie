@@ -148,7 +148,6 @@ function showProfile(form, profile) {
   }
   form.other.value = profile.unverified_allergens.join(", ").replaceAll("_", " ");
   showBudget(form.budget, profile.budget);
-  form.address.value = profile.address ?? "";
 }
 
 let profile = null;  // set while someone is signed in
@@ -316,8 +315,58 @@ async function enter() {
   // A guest is a test user with fixed rules.
   for (const field of $("profile-form").querySelectorAll("input, select")) field.disabled = !!guest;
   $("save-profile").hidden = !!guest;
-  await Promise.all([restoreChat(), loadCart(), loadGroup(), loadLatestOrder()]);
+  await Promise.all([loadAddress(), restoreChat(), loadCart(), loadGroup(), loadLatestOrder()]);
 }
+
+// ---------- the delivery address ----------
+
+let place = null;  // the saved address, and the spots of this city
+
+const addressLine = () => [icon("pin"),
+  make("span", { text: place?.address ?? `City centre, ${profile.city}` }),
+  make("button", { type: "button", className: "link", text: place?.address ? "Change" : "Choose your address", onclick: chooseAddress })];
+
+async function loadAddress() {
+  place = await api("GET", "/api/address").catch(() => null);
+  $("browse").querySelector(".deliver-to").replaceChildren(...addressLine());
+}
+
+function chooseAddress() {
+  if (!place) return toast("Your address could not be loaded. Try again.", true);
+  const form = $("address-form");
+  const option = (id, name, area) => make("label", { className: "spot" },
+    make("input", { type: "radio", name: "spot", value: id, checked: id === (place.spot ?? (place.address ? "" : place.spots[0].id)) }),
+    icon("pin"), make("span", {}, name, make("small", { className: "hint", text: area })));
+  $("spots").replaceChildren(
+    ...place.spots.map((spot) => option(spot.id, spot.name, spot.area)),
+    option("", "Another address", `Anywhere in ${place.city}. The time is counted from the city centre.`));
+  form.details.value = place.details;
+  form.querySelector(".problem").textContent = "";
+  labelDetails();
+  $("address-dialog").showModal();
+}
+
+function labelDetails() {
+  const typed = $("address-form").spot.value === "";
+  $("details-label").textContent = typed ? "Full address" : "House, floor or landmark (optional)";
+  $("address-form").details.required = typed;
+}
+$("spots").addEventListener("change", labelDetails);
+
+$("address-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const form = event.target;
+  submit(form, async () => {
+    place = await api("PUT", "/api/address", { spot: form.spot.value || null, details: form.details.value });
+    profile = await api("GET", "/api/profile");
+    $("browse").querySelector(".deliver-to").replaceChildren(...addressLine());
+    $("address-dialog").close();
+    retirePreviews();  // they were for the old address
+    toast("Your address is saved");
+    await loadCart();
+    showPage();
+  });
+});
 
 // ---------- restaurants and menus ----------
 
@@ -494,10 +543,14 @@ async function openReview(problem = "") {
   }
   reviewed = fingerprint(preview.cart);
   reviewPage(make("div", { className: "split" },
-    make("section", { className: "card" },
-      make("h2", { text: preview.cart.restaurant_name }),
-      cartLines(preview.cart.items),
-      make("a", { className: "add-more", href: `#menu/${preview.cart.restaurant_id}`, text: "Add more dishes" })),
+    make("div", { className: "stack" },
+      make("section", { className: "card" },
+        make("h2", { text: preview.cart.restaurant_name }),
+        cartLines(preview.cart.items),
+        make("a", { className: "add-more", href: `#menu/${preview.cart.restaurant_id}`, text: "Add more dishes" })),
+      make("section", { className: "card" },
+        make("h2", { text: "Deliver to" }),
+        make("p", { className: "deliver-to" }, ...addressLine()))),
     billTicket("Your bill", slip(preview), "Place order", preview.confirmation_id, problem)));
 }
 
@@ -1090,9 +1143,12 @@ for (const button of document.querySelectorAll("[data-close]")) {
 $("profile-form").addEventListener("submit", (event) => {
   event.preventDefault();
   submit(event.target, async () => {
-    const wanted = { ...readProfile(event.target), address: event.target.address.value.trim() || null };
+    const wanted = readProfile(event.target);
     if (profile.city !== wanted.city) cuisines = null;
+    // The address stays, unless it is in another city.
+    else Object.assign(wanted, { address: profile.address, lat: profile.lat, lng: profile.lng });
     profile = await api("PUT", "/api/profile", wanted);
+    await loadAddress();
     showProfile(event.target, profile);
     $("profile-dialog").close();
     retirePreviews();

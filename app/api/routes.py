@@ -10,23 +10,27 @@ from app.api.deps import (
     CurrentUser,
     DatabaseDep,
     LimiterDep,
+    PageUser,
     SettingsDep,
     WebUser,
     client_ip,
     cookie_name,
 )
 from app.api.schemas import (
+    AddressBody,
+    AddressOut,
     EvalProfile,
     LoginBody,
     ProfileBody,
     ProfileOut,
     SignupBody,
+    SpotOut,
     TokenInfo,
     TokenOut,
 )
 from app.config import Settings
 from app.db.models import Profile
-from app.services import accounts
+from app.services import accounts, addresses
 
 router = APIRouter()
 
@@ -53,6 +57,17 @@ def profile_out(profile: Profile) -> ProfileOut:
         lat=profile.lat,
         lng=profile.lng,
         budget=profile.default_budget,
+    )
+
+
+def address_out(profile: Profile) -> AddressOut:
+    spot = addresses.spot_of(profile)
+    return AddressOut(
+        city=profile.city,
+        address=profile.address_text,
+        spot=spot.id if spot else None,
+        details=addresses.details_of(profile),
+        spots=[SpotOut(id=s.id, name=s.name, area=s.area) for s in addresses.SPOTS[profile.city]],
     )
 
 
@@ -125,6 +140,21 @@ async def change_profile(body: ProfileBody, user: WebUser, database: DatabaseDep
     async with database.transaction() as db:
         profile = await accounts.get_profile(db, user.user_id)
         return profile_out(accounts.apply_profile(profile, body.to_input()))
+
+
+@router.get("/api/address", tags=["account"])
+async def read_address(user: PageUser, database: DatabaseDep) -> AddressOut:
+    """The saved address, and the spots to choose from in the user's city."""
+    async with database.transaction() as db:
+        return address_out(await accounts.get_profile(db, user.user_id))
+
+
+@router.put("/api/address", tags=["account"])
+async def change_address(body: AddressBody, user: PageUser, database: DatabaseDep) -> AddressOut:
+    async with database.transaction() as db:
+        profile = await accounts.get_profile(db, user.user_id)
+        addresses.save(profile, body.spot, body.details)
+        return address_out(profile)
 
 
 @router.post("/api/tokens", status_code=201, tags=["tokens"])

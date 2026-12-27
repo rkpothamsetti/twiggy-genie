@@ -66,3 +66,13 @@ async def web_identity(identity: CurrentUser) -> Identity:
 
 
 WebUser = Annotated[Identity, Depends(web_identity)]
+
+
+async def page_identity(identity: CurrentUser) -> Identity:
+    """Members and test users on the website. An assistant must not redirect somebody's food."""
+    if identity.kind == "mcp":
+        raise AppError("FORBIDDEN", "Change the address on the Twiggy website.", status=403)
+    return identity
+
+
+PageUser = Annotated[Identity, Depends(page_identity)]
