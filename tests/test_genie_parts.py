@@ -507,14 +507,3 @@ def test_the_waiting_line_is_short_and_fair():
         return results
 
     assert asyncio.run(go()) == [409, 503, "answered", 503, "answered", "answered"]
-
-
-def test_the_daily_limit_stops_spending_and_resets():
-    g = genie()
-    g._check_spending()
-    g._spent = SETTINGS.genie_dollars_per_day
-    with pytest.raises(AppError, match="today's limit"):
-        g._check_spending()
-    g._spent_on = g._spent_on.replace(year=2000)
-    g._check_spending()
-    assert g._spent == 0

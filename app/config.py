@@ -4,16 +4,23 @@ from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", populate_by_name=True)
 
-    database_url: str
+    # Neon gives two addresses. We hold a few connections of our own, so we want the direct one:
+    # its shared pool refuses the time limits that we set on every connection.
+    database_url: str = Field(
+        validation_alias=AliasChoices("DATABASE_URL_UNPOOLED", "DATABASE_URL")
+    )
     environment: Literal["local", "test", "production"] = "local"
     public_base_url: str = "http://localhost:8000"
+
+    # Vercel sets VERCEL=1. It runs us behind its own proxy, in several copies at once.
+    vercel: bool = False
 
     db_pool_size: int = 20
     # The pool is our waiting line: in a burst, requests queue here for a free connection.

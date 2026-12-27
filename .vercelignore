@@ -1,0 +1,12 @@
+.env
+.env.*
+.git
+.github
+.pytest_cache
+.ruff_cache
+tests
+evals
+docker-compose.yml
+Dockerfile
+# Holds only our code-check settings. With it, Vercel would skip requirements.txt.
+pyproject.toml

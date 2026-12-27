@@ -1,13 +1,21 @@
 import asyncio
 import json
+import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
+from app.agent.genie import Genie
+from app.api.deps import client_ip
 from app.config import Settings
+from app.db.session import Database
+from app.errors import AppError
 from app.main import create_app
+from app.services import tally
 from app.services.food_rules import normalise_allergens
+from tests.conftest import TEST_DATABASE_URL
 
 DATA = Path(__file__).parent.parent / "data"
 
@@ -76,3 +84,42 @@ def test_database_down_is_a_clean_503(method, path):
     response = asyncio.run(go())
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "BUSY"
+
+
+def test_every_copy_of_the_app_shares_the_bill_and_the_login_limit(base_url):
+    async def go():
+        settings = Settings(database_url=TEST_DATABASE_URL)
+        one, two = Database(settings), Database(settings)
+        try:
+            before = await tally.spent_today(two)
+            await asyncio.gather(*(tally.spend(db, 0.01) for db in (one, two) * 5))
+            assert await tally.spent_today(one) == pytest.approx(before + 0.1)
+            limited = settings.model_copy(update={"genie_dollars_per_day": before + 0.09})
+            with pytest.raises(AppError, match="today's limit"):
+                await Genie(limited, two, None, None)._check_spending()
+            await tally.spend(one, -0.1)
+
+            email = f"{uuid.uuid4().hex}@example.com"
+            refused = 0
+            for db in (one, two) * 6:  # a new minute may begin once in the middle
+                try:
+                    await tally.check_login(db, email, 5)
+                except AppError as error:
+                    assert error.status == 429
+                    refused += 1
+            assert refused >= 2
+        finally:
+            await one.close()
+            await two.close()
+
+    asyncio.run(go())
+
+
+def test_the_callers_address_is_trusted_only_from_vercel():
+    def ip(vercel: bool) -> str:
+        settings = Settings(database_url="postgresql://unused", vercel=vercel)
+        app = SimpleNamespace(state=SimpleNamespace(settings=settings))
+        client = SimpleNamespace(host="10.0.0.1")
+        return client_ip(SimpleNamespace(app=app, headers={"x-real-ip": "9.9.9.9"}, client=client))
+
+    assert (ip(True), ip(False)) == ("9.9.9.9", "10.0.0.1")

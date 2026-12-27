@@ -26,6 +26,7 @@ class Database:
             max_overflow=0,
             pool_timeout=settings.db_pool_wait_seconds,
             pool_pre_ping=True,
+            pool_recycle=240,  # a sleeping database drops its connections after five minutes
             connect_args={
                 "timeout": 5,
                 "server_settings": {

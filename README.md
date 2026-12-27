@@ -11,8 +11,11 @@ Order food by talking to an AI assistant. The AI suggests, the code decides.
 - **Extras**: voice, Hindi and Hinglish, group orders, "my usual", ideas for the time and weather
 - **Evals**: 40 intents, graded from the database ([results](#evals))
 
-**Status:** everything above works on localhost. There is no live site yet. Genie has been tested with
-Gemini. Its Claude adapter and the Google sign-in are tested only against stand-ins.
+**Live site:** https://order-with-twiggy.vercel.app. Choose **Try it now**; no account is needed.
+**MCP endpoint:** `https://order-with-twiggy.vercel.app/mcp` ([get a token](#get-a-test-token)).
+
+The free database sleeps after five quiet minutes, so the first request may take a few seconds.
+Genie has been tested with Gemini. Its Claude adapter is tested only against a stand-in.
 
 ## Run it on your computer
 
@@ -53,7 +56,7 @@ We ask Google only for the email address. A new person gives their food rules be
 Each call creates a fresh user with this profile:
 
 ```sh
-curl -X POST http://localhost:8000/api/eval/token \
+curl -X POST https://order-with-twiggy.vercel.app/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
 ```
@@ -63,10 +66,11 @@ The answer is `{"token": "..."}`. `diet` is `veg`, `jain`, `eggetarian` or `nonv
 
 ## Connect an MCP client
 
-The endpoint is `/mcp` (Streamable HTTP) with the header `Authorization: Bearer <token>`.
+The endpoint is `/mcp` (Streamable HTTP) with the header `Authorization: Bearer <token>`. For a copy on
+your own computer, use `http://localhost:8000` in place of the live address below.
 
 **MCP Inspector:** run `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, enter
-`http://localhost:8000/mcp`, and add the header.
+`https://order-with-twiggy.vercel.app/mcp`, and add the header.
 
 **Cursor**, in `.cursor/mcp.json` (keep this file out of git, it holds your token):
 
@@ -74,7 +78,7 @@ The endpoint is `/mcp` (Streamable HTTP) with the header `Authorization: Bearer 
 {
   "mcpServers": {
     "twiggy": {
-      "url": "http://localhost:8000/mcp",
+      "url": "https://order-with-twiggy.vercel.app/mcp",
       "headers": { "Authorization": "Bearer YOUR_TOKEN" }
     }
   }
@@ -225,7 +229,8 @@ Exactly 300 orders were made each time.
 
 | Name | Meaning |
 |---|---|
-| `DATABASE_URL` | Postgres address |
+| `DATABASE_URL` | Postgres address. `DATABASE_URL_UNPOOLED` wins if both are set |
+| `DB_POOL_SIZE` | Connections each copy of the app keeps. Default 20 |
 | `ENVIRONMENT` | `local` or `production` |
 | `PUBLIC_BASE_URL` | The address people open. Must be `https://` in production |
 | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` | For Genie. Without any, only the chat is off |
@@ -236,6 +241,13 @@ Exactly 300 orders were made each time.
 | `GENIE_DOLLARS_PER_DAY` | Genie stops for the day at this cost. Default 5 |
 | `WEATHER` | `true` (default) or `false` |
 | `FORWARDED_ALLOW_IPS` | Production only: the host's proxy addresses, so rate limits see real users |
+
+## Hosting
+
+The live site runs on Vercel (Python function) with a Neon Postgres database, both in Singapore.
+`vercel.json` names the build command, which updates the tables and loads the dataset if it is empty.
+`index.py` is where Vercel starts. A push to `main` deploys. The `Dockerfile` runs the same app on any
+other host.
 
 The design is explained in [ARCHITECTURE.md](ARCHITECTURE.md).
 

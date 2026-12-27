@@ -1,4 +1,4 @@
-"""Counts recent requests in memory. Correct for one server; several would need Redis."""
+"""Counts recent requests in memory. Each copy of the app counts for itself; see tally.py."""
 
 import time
 from collections import deque

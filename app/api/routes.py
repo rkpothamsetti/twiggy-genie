@@ -30,7 +30,7 @@ from app.api.schemas import (
 )
 from app.config import Settings
 from app.db.models import Profile
-from app.services import accounts, addresses
+from app.services import accounts, addresses, tally
 
 router = APIRouter()
 
@@ -110,7 +110,7 @@ async def login(
     limiter: LimiterDep,
 ) -> None:
     limiter.check(f"login-ip:{client_ip(request)}", settings.login_per_minute_ip)
-    limiter.check(f"login-email:{body.email.lower()}", settings.login_per_minute_email)
+    await tally.check_login(database, body.email, settings.login_per_minute_email)
     async with database.transaction() as db:
         user_id = await accounts.log_in(db, body.email, body.password.get_secret_value())
         life = timedelta(days=settings.web_session_days)

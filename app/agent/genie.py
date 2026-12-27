@@ -8,7 +8,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from sqlalchemy import delete
 from starlette.types import ASGIApp
@@ -25,7 +25,7 @@ from app.config import Settings
 from app.db.models import AuthToken
 from app.db.session import DATABASE_TROUBLE, Database
 from app.errors import AppError
-from app.services import accounts, groups, memory
+from app.services import accounts, groups, memory, tally
 from app.services.moment import Weather, now_in_india
 from app.services.security import hash_secret
 
@@ -44,8 +44,6 @@ class Genie:
         self._slots = asyncio.Semaphore(settings.genie_chats_at_once)
         self._waiting = 0
         self._talking: set[uuid.UUID] = set()
-        self._spent_on = datetime.now(UTC).date()
-        self._spent = 0.0
 
     # ---------- limits ----------
 
@@ -73,11 +71,8 @@ class Genie:
         finally:
             self._talking.discard(user_id)
 
-    def _check_spending(self) -> None:
-        today = datetime.now(UTC).date()
-        if today != self._spent_on:
-            self._spent_on, self._spent = today, 0.0
-        if self._spent >= self._settings.genie_dollars_per_day:
+    async def _check_spending(self) -> None:
+        if await tally.spent_today(self._database) >= self._settings.genie_dollars_per_day:
             raise AppError("GENIE_RESTING", "Genie has reached today's limit.", 503)
 
     # ---------- one message ----------
@@ -95,7 +90,7 @@ class Genie:
             try:
                 async with asyncio.timeout(self._settings.genie_turn_seconds):
                     async with self._slot(user_id):
-                        self._check_spending()
+                        await self._check_spending()
                         await self._turn(user_id, session_id, message, emit)
             except AppError as error:
                 await emit("error", {"code": error.code, "message": error.message})
@@ -193,7 +188,7 @@ class Genie:
                     await self._loop(conversation.messages, new, toolbox, replies, emit)
                 finally:
                     cost = sum(reply.dollars for reply in replies)
-                    self._spent += cost
+                    await tally.spend(self._database, cost)
 
         async with self._database.transaction() as db:
             await history.end_turn(db, conversation, new, asdict(limits), toolbox.new_preview)

@@ -34,6 +34,9 @@ def cookie_name(settings: Settings) -> str:
 
 
 def client_ip(request: Request) -> str:
+    # Vercel writes this header itself, so a caller cannot fake it. Elsewhere anybody could.
+    if request.app.state.settings.vercel and (ip := request.headers.get("x-real-ip")):
+        return ip
     return request.client.host if request.client else "unknown"
 
 

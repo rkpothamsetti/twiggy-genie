@@ -138,8 +138,10 @@ Longest cooking time in the cart, plus straight-line distance x 1.3 at 25 km per
   message. It is useless without that user's token, and expires in 10 minutes.
 - The yes-check and the stated limits understand English and common Hindi. An unknown wording is
   treated as "not a yes", so the worst case is being asked again.
-- The daily spending cap is counted in memory, so a restart resets it.
+- The daily spending cap is shared by every copy of the app (`tallies` table). A chat adds its cost when
+  it ends, so chats running at the same moment can go slightly over.
 - One process handles roughly 50 to 90 requests per second on a laptop that also runs the database
   and the load test. In a burst nothing is lost, but people wait a few seconds.
-- Rate limits are counted in memory, so they are correct for one server process.
+- Password attempts per email are counted in the database. Other rate limits are counted by each copy of
+  the app, so with several copies they are looser.
 - Users without an exact location are placed at their city's centre.

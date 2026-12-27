@@ -261,3 +261,15 @@ class ToolCall(Base):
     outcome: Mapped[str] = mapped_column(String(40))
     duration_ms: Mapped[int]
     created_at: Mapped[datetime] = created()
+
+
+# ---------- the app itself ----------
+
+
+class Tally(Base):
+    """A shared count for one stretch of time, such as today's AI bill."""
+
+    __tablename__ = "tallies"
+    name: Mapped[str] = mapped_column(String(80), primary_key=True)
+    starts_at: Mapped[datetime] = mapped_column(primary_key=True)
+    amount: Mapped[float]
