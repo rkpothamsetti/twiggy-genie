@@ -113,7 +113,7 @@ def test_a_new_person_gives_food_rules_first(browser, site):
 
     # Next time there is nothing to fill in, even if their email address has changed.
     browser.cookies.clear()
-    assert come_back(browser, google, person, email="moved@example.com") == "/#restaurants"
+    assert come_back(browser, google, person, email="moved@example.com") == "/#signed-in"
     assert browser.get("/api/profile").json()["diet"] == "jain"
 
 

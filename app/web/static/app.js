@@ -212,7 +212,7 @@ function go(page) {
 
 function showPage() {
   const [page, id] = location.hash.slice(1).split("/");
-  const outside = !profile || (guest && page === "start");
+  const outside = !profile || (guest && (page === "start" || PROBLEMS[page]));
   $("welcome").hidden = !outside;
   $("app").hidden = $("menu").hidden = outside;
   $("back").hidden = outside || !guest;
@@ -957,9 +957,11 @@ api("GET", "/api/auth/options").then(({ google }) => {
   googleIsOn = google;
   $("google").hidden = !google || tab === "google";
 }).catch(() => {});
+// Back from Google. A test user left in this tab must not hide the person who just logged in.
+if (["#signed-in", "#food-rules"].includes(location.hash)) forgetEverything();
 try {
   await enter();
-  if (!location.hash) history.replaceState(null, "", "#restaurants");
+  if (["", "#signed-in", "#food-rules"].includes(location.hash)) history.replaceState(null, "", "#restaurants");
 } catch (error) {
   if (error.code === "UNAUTHENTICATED") forgetEverything();
 }

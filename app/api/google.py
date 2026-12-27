@@ -75,7 +75,7 @@ async def back_from_google(
                 else ("new", timedelta(minutes=MINUTES_FOR_FOOD_RULES))
             )
             secret = await accounts.issue_token(db, user_id, kind, life)
-        page = "restaurants" if is_known else "food-rules"
+        page = "signed-in" if is_known else "food-rules"
     except AppError as error:
         page = {
             "GOOGLE_CANCELLED": "google-cancelled",
