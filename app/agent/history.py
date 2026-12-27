@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent.speech import spoken
 from app.db.models import ChatMessage, ChatSession
 from app.errors import AppError
 
@@ -50,10 +51,13 @@ async def spoken_lines(
     session = await open_session(db, user_id, session_id)
     lines = []
     for message in await _read(db, session.id):
-        texts = [block["text"] for block in message["content"] if block["type"] == "text"]
         if message["role"] == "user":
-            texts = texts[:1]  # the second text is our own app data
-        if text := "\n".join(texts).strip():
+            # The second text is our own app data.
+            texts = [block["text"] for block in message["content"] if block["type"] == "text"]
+            text = "".join(texts[:1]).strip()
+        else:
+            text = spoken(message["content"])
+        if text:
             lines.append((message["role"], text))
     return lines
 

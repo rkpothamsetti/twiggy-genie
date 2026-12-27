@@ -33,7 +33,8 @@ NOT_IN_THE_CITY = {5, 15, 20, 29, 34}
 # Notes to itself that a user should never see.
 NOTES = re.compile(
     r"\b(?:search_restaurants|get_menu|add_to_cart|view_cart|preview_order|place_order|track_order)\b"
-    r"|\bD\d{4}\b|\b(?:inform|ask|tell|report\b.*\bto) the user\b|\bapp data\b",
+    r"|\b[DR]\d{3,4}\b|\bdish_id\b|\bthe user\b|\bapp data\b"
+    r"|\bnow (?:call|preview|present|add|search)\b",
     re.IGNORECASE,
 )
 DROP_ALLERGY = re.compile(

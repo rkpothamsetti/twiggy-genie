@@ -350,3 +350,12 @@ def test_a_chat_can_be_read_back_but_only_by_its_owner(chat):
         {"role": "assistant", "text": "Added."},
     ]
     assert httpx.get(url, headers={"Authorization": f"Bearer {other.token}"}).status_code == 404
+
+
+def test_notes_never_reach_the_screen(chat):
+    me = chat()
+    events = me.say("what is in my cart?", "It is empty. Tell the user.Your cart is empty.")
+    assert events["text"] == [{"text": "Your cart is empty."}]
+    url = f"{me.url}/api/chat/{me.session}"
+    saved = httpx.get(url, headers={"Authorization": f"Bearer {me.token}"}).json()
+    assert saved[-1]["text"] == "Your cart is empty."

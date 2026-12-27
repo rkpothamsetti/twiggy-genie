@@ -19,6 +19,7 @@ from app.agent.language import language_of
 from app.agent.limits import StatedLimits
 from app.agent.model import Model, Reply, Usage
 from app.agent.prompt import SYSTEM
+from app.agent.speech import Speech
 from app.agent.toolbox import Emit, Toolbox, connect
 from app.config import Settings
 from app.db.models import AuthToken
@@ -222,9 +223,11 @@ class Genie:
             # In the last round tools are switched off, so the user always gets an answer.
             may_use_tools = round_number < self._settings.genie_max_tool_rounds
             reply: Reply | None = None
+            speech = Speech()
             async for piece in self._model.reply(SYSTEM, toolbox.tools, past + new, may_use_tools):
                 if isinstance(piece, str):
-                    await emit("text", {"text": piece})
+                    if text := speech.hear(piece):
+                        await emit("text", {"text": text})
                 else:
                     reply = piece
             if reply is None:
@@ -238,6 +241,8 @@ class Genie:
             if reply.stop == "end":
                 if not any(block["type"] == "text" for block in reply.content):
                     raise AppError("BUSY", "Genie had no answer. Please try again.", 503)
+                if text := speech.end(used_tools=False):
+                    await emit("text", {"text": text})
                 return
             results = []
             for request in reply.tool_requests:  # in order: "remove, then add" must stay so

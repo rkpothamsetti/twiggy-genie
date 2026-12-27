@@ -143,7 +143,32 @@ the coordinates of the city centre and nothing about the user. `WEATHER=false` t
 ## Evals
 
 <!-- evals -->
-The results of the current version are being measured and will be added here.
+Run on 27 December 2026 with gemini-3.5-flash-lite, gemini-3.8-flash, 40 intents.
+
+| Metric | Result |
+|---|---|
+| Task success | 37 of 40 (92%) |
+| Constraint violations | 0 |
+| Average tool calls per intent | 4.7 |
+| Time per message, median | 5.5 s |
+| Time per message, slowest 5% | 17.0 s or more |
+| Cost per intent | $0.0096 |
+| Cost of the whole run | $0.38 at list prices |
+
+Failures:
+
+- 15, "chicken biryani for two": showed private notes to the user
+- 35, "a vegetarian dinner without dairy under 350": showed private notes to the user
+- 37, "jain food, gluten free": showed private notes to the user
+
+**What changed after this run.** In all three failures the order itself was right, but Gemini wrote its
+working notes into the answer, such as "Now call `preview_order`" or "Tell the user". The prompt already
+forbade that, so the fix is in code: `app/agent/speech.py` removes notes before they reach the screen.
+It cleans all three saved chats and leaves the other 37 as they were. The three intents then passed
+when run again. The table shows the full run before this fix.
+
+A "pass" also means that English was answered in English, no private notes were shown, and Genie never
+offered to drop an allergy. Where a city does not have the food, offering something else is a pass.
 <!-- /evals -->
 
 The script plays a simple user who answers "you choose" to questions and "yes" to previews:

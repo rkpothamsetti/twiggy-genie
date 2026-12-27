@@ -49,6 +49,7 @@ to every later tool call. The model can make them stricter, not looser.
 | `place_order` is always listed but blocked in code | Claude rejects a conversation whose tool list changes, and hiding it would also lose the prompt cache |
 | Private thinking is kept only inside one turn | It is valid only with an unchanged history |
 | Our own loop, not a framework | Every step can be explained, and the yes-check sits in the middle of it |
+| Code removes the model's working notes from its answers | The prompt forbids them, but Gemini still wrote them in 3 of 40 eval chats. The first 160 letters wait, then the answer streams |
 | Preview, cart and order events come from tool results | The page shows what the server says, not what the model claims |
 | Daily spending cap | Anyone can create test users, so a limit per user does not protect the bill |
 | MCP tokens cannot use the chat | Outside assistants bring their own AI |
