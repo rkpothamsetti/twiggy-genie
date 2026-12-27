@@ -69,6 +69,44 @@ async def log_in(db: AsyncSession, email: str, password: str) -> uuid.UUID:
     return user.id
 
 
+async def google_user(db: AsyncSession, google_id: str, email: str) -> tuple[uuid.UUID, bool]:
+    """Finds or creates the user. The second value says whether their food rules are known."""
+    user = await db.scalar(select(User).where(User.google_id == google_id))
+    if user is not None:
+        return user.id, await db.get(Profile, user.id) is not None
+    # Never join an account that has a password: we do not check email addresses at sign-up, so
+    # a stranger may have made it and would still know that password.
+    user = User(id=uuid.uuid4(), email=email, google_id=google_id)
+    db.add(user)
+    try:
+        await db.flush()
+    except IntegrityError as error:
+        raise AppError("EMAIL_TAKEN", "An account with this email exists.", status=409) from error
+    return user.id, False
+
+
+async def finish_new_user(db: AsyncSession, secret: str, data: ProfileInput) -> uuid.UUID:
+    """Saves the first food rules of a Google user. Their limited session works only once."""
+    user_id = await db.scalar(
+        update(AuthToken)
+        .where(
+            AuthToken.token_hash == hash_secret(secret),
+            AuthToken.kind == "new",
+            AuthToken.revoked_at.is_(None),
+            AuthToken.expires_at > func.now(),
+        )
+        .values(revoked_at=func.now())
+        .returning(AuthToken.user_id)
+    )
+    if user_id is None:
+        raise AppError("UNAUTHENTICATED", "Please continue with Google again.", status=401)
+    # Two tabs may both be here. The second one only changes the rules.
+    await db.scalar(select(User.id).where(User.id == user_id).with_for_update())
+    profile = await db.get(Profile, user_id) or Profile(user_id=user_id)
+    db.add(apply_profile(profile, data))
+    return user_id
+
+
 async def create_eval_user(db: AsyncSession, data: ProfileInput) -> uuid.UUID:
     user = User(id=uuid.uuid4(), is_eval=True)
     profile = apply_profile(Profile(user_id=user.id), data)
@@ -96,6 +134,7 @@ async def identify(db: AsyncSession, secret: str) -> Identity | None:
     row = await db.scalar(
         select(AuthToken).where(
             AuthToken.token_hash == hash_secret(secret),
+            AuthToken.kind != "new",  # no food rules yet, so nothing may be ordered
             AuthToken.revoked_at.is_(None),
             AuthToken.expires_at > func.now(),
         )

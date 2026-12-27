@@ -73,6 +73,14 @@ old "yes" worthless. Joining, changing the cart and ordering all wait for the sa
 - All text goes in with `textContent`, and the security policy allows scripts only from our own
   address, so text from a menu or an AI cannot run as code.
 - Members have an `HttpOnly` cookie. Guests have a token kept for one browser tab.
+- People can also order without the AI: a menu, the cart, "Review order", "Place order". It uses the
+  same two steps, so the server still refuses an order without a preview.
+- "Continue with Google" is the code flow with PKCE, a state and a nonce, all made from one random value
+  in a cookie. So a sign-in link made by somebody else does nothing in your browser.
+- A new Google user first gets a session that can only save food rules. Every other route and `/mcp`
+  refuse it, because we must know the allergies before the first order.
+- Google never opens an account that has a password. We do not verify email addresses at sign-up, so a
+  stranger could have made that account and would still know its password.
 - The preview looks like a kitchen order slip, and every dish shows the veg or non-veg mark used on
   Indian menus. While a slip waits for a yes, its button is the only green one.
 - The font, Instrument Sans (SIL Open Font License), is served from our own address.

@@ -51,7 +51,8 @@ class User(Base):
     __tablename__ = "users"
     __table_args__ = (
         CheckConstraint(
-            "is_eval OR (email IS NOT NULL AND password_hash IS NOT NULL)",
+            "is_eval OR (email IS NOT NULL AND "
+            "(password_hash IS NOT NULL OR google_id IS NOT NULL))",
             name="real_user_has_login",
         ),
         CheckConstraint("email = lower(email)", name="email_lowercase"),
@@ -59,6 +60,8 @@ class User(Base):
     id: Mapped[uuid.UUID] = new_id()
     email: Mapped[str | None] = mapped_column(String(254), unique=True)
     password_hash: Mapped[str | None] = mapped_column(Text)
+    # Google's permanent number for this person. Their email address can change, this cannot.
+    google_id: Mapped[str | None] = mapped_column(String(255), unique=True)
     is_eval: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = created()
 
@@ -83,7 +86,10 @@ class Profile(Base):
 
 class AuthToken(Base):
     __tablename__ = "auth_tokens"
-    __table_args__ = (CheckConstraint("kind IN ('web', 'mcp', 'eval', 'internal')", name="kind"),)
+    # "new": signed in with Google but no food rules yet, so it opens nothing else.
+    __table_args__ = (
+        CheckConstraint("kind IN ('web', 'mcp', 'eval', 'internal', 'new')", name="kind"),
+    )
     id: Mapped[uuid.UUID] = new_id()
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     user_id: Mapped[uuid.UUID] = owner(index=True)

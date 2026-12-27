@@ -2,7 +2,8 @@
 
 Order food by talking to an AI assistant. The AI suggests, the code decides.
 
-- **Website** with a streaming chat, a visible tool trace, a live cart and live order tracking
+- **Website** with restaurants and menus to browse, a streaming chat with Genie, a visible tool trace,
+  a live cart and live order tracking
 - **MCP server** with 8 tools, for Claude, Cursor and other assistants
 - **REST API** for accounts, search, carts and orders
 - **Guardrails in code**: no order without a previewed, unexpired confirmation, and never a dish that
@@ -11,7 +12,7 @@ Order food by talking to an AI assistant. The AI suggests, the code decides.
 - **Evals**: 40 intents, graded from the database ([results](#evals))
 
 **Status:** everything above works on localhost. There is no live site yet. Genie has been tested with
-Gemini. Its Claude adapter is tested only against a stand-in for Claude's API.
+Gemini. Its Claude adapter and the Google sign-in are tested only against stand-ins.
 
 ## Run it on your computer
 
@@ -30,6 +31,22 @@ uvicorn --factory app.main:create_app --port 8000
 
 Open http://localhost:8000 and choose **Try it now**; no account is needed. For the chat, first put an
 AI key in `.env` ([how](#talk-to-genie)). The REST API can be tried at http://localhost:8000/docs.
+
+Browsing, the cart and ordering work without any AI key. Only the chat needs one.
+
+## Continue with Google
+
+Email with a password works out of the box. The Google button appears once two values are in `.env`:
+
+1. Open [Google Auth Platform](https://console.cloud.google.com/auth/clients), make a project, and
+   fill in the app name and contact email it asks for. Choose the audience **External**.
+2. Create a client of the type **Web application**.
+3. Under **Authorized redirect URIs** add `http://localhost:8000/api/auth/google/callback`. For a live
+   site, add the same path on its address too.
+4. Put the client ID in `GOOGLE_CLIENT_ID` and the secret in `GOOGLE_CLIENT_SECRET`, then restart the
+   server. Google shows the secret only once.
+
+We ask Google only for the email address. A new person gives their food rules before anything else opens.
 
 ## Get a test token
 
@@ -187,6 +204,7 @@ Exactly 300 orders were made each time.
 | `ENVIRONMENT` | `local` or `production` |
 | `PUBLIC_BASE_URL` | The address people open. Must be `https://` in production |
 | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` | For Genie. Without any, only the chat is off |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | For "Continue with Google". Without both, the button is hidden |
 | `GENIE_FIRST_PROVIDER` | `anthropic` (default) or `gemini` |
 | `ANTHROPIC_MODEL`, `GEMINI_MODEL`, `GENIE_EFFORT` | Default `claude-opus-5-6`, `gemini-3.5-flash-lite`, `medium` |
 | `GEMINI_BACKUP_MODEL` | Default `gemini-3.8-flash`. Empty: no backup |

@@ -31,7 +31,7 @@ from app.services import accounts
 router = APIRouter()
 
 
-def _start_session(response: Response, settings: Settings, secret: str) -> None:
+def start_session(response: Response, settings: Settings, secret: str) -> None:
     response.set_cookie(
         cookie_name(settings),
         secret,
@@ -43,7 +43,7 @@ def _start_session(response: Response, settings: Settings, secret: str) -> None:
     )
 
 
-def _profile_out(profile: Profile) -> ProfileOut:
+def profile_out(profile: Profile) -> ProfileOut:
     return ProfileOut(
         diet=profile.diet,
         allergens=profile.allergens,
@@ -81,8 +81,8 @@ async def signup(
         secret = await accounts.issue_token(db, user_id, "web", life)
         await db.flush()
         profile = await accounts.get_profile(db, user_id)
-    _start_session(response, settings, secret)
-    return _profile_out(profile)
+    start_session(response, settings, secret)
+    return profile_out(profile)
 
 
 @router.post("/api/auth/login", status_code=204, tags=["account"])
@@ -100,7 +100,7 @@ async def login(
         user_id = await accounts.log_in(db, body.email, body.password.get_secret_value())
         life = timedelta(days=settings.web_session_days)
         secret = await accounts.issue_token(db, user_id, "web", life)
-    _start_session(response, settings, secret)
+    start_session(response, settings, secret)
 
 
 @router.post("/api/auth/logout", status_code=204, tags=["account"])
@@ -117,14 +117,14 @@ async def logout(
 @router.get("/api/profile", tags=["account"])
 async def read_profile(user: CurrentUser, database: DatabaseDep) -> ProfileOut:
     async with database.transaction() as db:
-        return _profile_out(await accounts.get_profile(db, user.user_id))
+        return profile_out(await accounts.get_profile(db, user.user_id))
 
 
 @router.put("/api/profile", tags=["account"])
 async def change_profile(body: ProfileBody, user: WebUser, database: DatabaseDep) -> ProfileOut:
     async with database.transaction() as db:
         profile = await accounts.get_profile(db, user.user_id)
-        return _profile_out(accounts.apply_profile(profile, body.to_input()))
+        return profile_out(accounts.apply_profile(profile, body.to_input()))
 
 
 @router.post("/api/tokens", status_code=201, tags=["tokens"])

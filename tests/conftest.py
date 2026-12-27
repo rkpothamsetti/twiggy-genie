@@ -101,6 +101,8 @@ def base_url(model) -> Iterator[str]:
         "PUBLIC_BASE_URL": url,
         "ANTHROPIC_API_KEY": "",
         "GEMINI_API_KEY": "",  # tests must never spend real money
+        "GOOGLE_CLIENT_ID": "",
+        "GOOGLE_CLIENT_SECRET": "",
         "WEATHER": "false",  # and never depend on a service outside
         "TRACKING_CHECK_SECONDS": "0.1",
         # The tests create many users quickly; the limiter has tests of its own.

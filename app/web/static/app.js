@@ -38,7 +38,7 @@ async function send(method, path, body, signal) {
   }
   if (!response.ok) {
     const { error } = await response.json().catch(() => ({}));
-    if (response.status === 401 && !$("app").hidden) leave();
+    if (response.status === 401 && profile) leave();
     throw new Refused(error?.code ?? "ERROR", error?.message ?? "Something went wrong.");
   }
   return response;
@@ -95,6 +95,8 @@ function showProfile(form, profile) {
   form.address.value = profile.address ?? "";
 }
 
+let profile = null;  // set while someone is signed in
+
 // Runs a form's work once, with the button off, and shows any problem inside the form.
 async function submit(form, work) {
   const problem = form.querySelector(".problem");
@@ -113,14 +115,19 @@ async function submit(form, work) {
 // ---------- coming in ----------
 
 const TABS = {
-  guest: ["Start chatting", "No account needed. This makes a test user for this browser tab."],
+  guest: ["See restaurants", "No account needed. This makes a test user for this browser tab."],
   signup: ["Create account", "Your orders and food rules are kept"],
   login: ["Log in", ""],
 };
+const FIRST_RULES = ["Save and see restaurants", "Twiggy checks every dish against these"];
 let tab = "guest";
 
 function chooseTab(name) {
   tab = name;
+  const isNew = name === "google";  // back from Google for the first time
+  $("rules-title").hidden = !isNew;
+  $("tabs").hidden = isNew;
+  $("google").hidden = isNew || !googleIsOn;
   for (const key of Object.keys(TABS)) {
     $(`tab-${key}`).setAttribute("aria-selected", key === name);
     $(`tab-${key}`).tabIndex = key === name ? 0 : -1;
@@ -128,14 +135,16 @@ function chooseTab(name) {
   const form = $("enter");
   form.setAttribute("aria-labelledby", `tab-${name}`);
   form.querySelector(".problem").textContent = "";
-  $("account-fields").hidden = name === "guest";
-  form.email.required = form.password.required = name !== "guest";
+  const needsPassword = name === "signup" || name === "login";
+  $("account-fields").hidden = !needsPassword;
+  form.email.required = form.password.required = needsPassword;
   form.password.autocomplete = name === "signup" ? "new-password" : "current-password";
   form.password.minLength = name === "signup" ? 10 : 1;
   $("password-hint").hidden = name !== "signup";
   $("enter-profile").hidden = name === "login";
-  [$("enter-button").textContent, $("enter-hint").textContent] = TABS[name];
+  [$("enter-button").textContent, $("enter-hint").textContent] = TABS[name] ?? FIRST_RULES;
 }
+let googleIsOn = false;
 
 for (const [index, name] of Object.keys(TABS).entries()) {
   $(`tab-${name}`).addEventListener("click", () => chooseTab(name));
@@ -153,49 +162,287 @@ $("enter").addEventListener("submit", (event) => {
   const form = event.target;
   submit(form, async () => {
     const [email, password] = [form.email.value.trim(), form.password.value];
+    // Whoever used this tab before is gone, or their token would win over the new login.
+    if (guest) forgetEverything();
     if (tab === "guest") {
-      guest = null;
       guest = (await api("POST", "/api/eval/token", readProfile(form))).token;
       sessionStorage.setItem("twiggy_guest", guest);
     } else if (tab === "signup") {
       await api("POST", "/api/auth/signup", { email, password, profile: readProfile(form) });
+    } else if (tab === "google") {
+      await api("POST", "/api/auth/google/profile", readProfile(form));
     } else {
       await api("POST", "/api/auth/login", { email, password });
     }
     form.password.value = "";
     await enter();
+    go("restaurants");
   });
 });
 
-function leave() {
+function forgetEverything() {
   stopFollowing();
   answering?.abort();
   clearInterval(groupTimer);
   sessionStorage.clear();
-  guest = session = group = null;
+  guest = session = group = profile = null;
   $("group-card").hidden = $("order-card").hidden = true;
-  document.body.classList.remove("chatting");
-  $("app").hidden = $("menu").hidden = true;
-  $("welcome").hidden = false;
 }
 
+function leave() {
+  for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+  forgetEverything();
+  chooseTab("guest");
+  go("start");
+}
+
+// ---------- which page is open ----------
+
+// The address says it (#restaurants, #menu/R012, #genie), so the browser's own Back works too.
+const PROBLEMS = {
+  "google-cancelled": "Google sign-in was cancelled",
+  "google-failed": "Google sign-in did not work. Please try again.",
+  "google-email-taken": "This email already has a Twiggy password. Log in with it below.",
+};
+
+function go(page) {
+  if (location.hash === `#${page}`) showPage();
+  else location.hash = page;
+}
+
+function showPage() {
+  const [page, id] = location.hash.slice(1).split("/");
+  const outside = !profile || (guest && page === "start");
+  $("welcome").hidden = !outside;
+  $("app").hidden = $("menu").hidden = outside;
+  $("back").hidden = outside || !guest;
+  document.body.classList.toggle("inside", !outside);
+  if (outside) {
+    $("resume").hidden = !profile;
+    if (page === "food-rules") chooseTab("google");
+    else if (tab === "google") chooseTab("guest");
+    if (PROBLEMS[page]) {
+      if (page === "google-email-taken") chooseTab("login");
+      $("enter").querySelector(".problem").textContent = PROBLEMS[page];
+    }
+    return;
+  }
+  const open = page === "genie" ? "chat" : page === "menu" && id ? "dishes" : "browse";
+  for (const name of ["browse", "dishes", "chat"]) $(name).hidden = name !== open;
+  for (const link of $("menu").querySelectorAll("a")) {
+    if ((link.hash === "#genie") === (open === "chat")) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if (open === "browse") findRestaurants();
+  if (open === "dishes") openMenu(id);
+  if (open === "chat") messages.scrollTop = messages.scrollHeight;
+}
+window.addEventListener("hashchange", () => {
+  scrollTo(0, 0);
+  $("app").scrollTop = 0;
+  showPage();
+});
+
 $("log-out").addEventListener("click", async () => {
-  if (!guest) await api("POST", "/api/auth/logout").catch(() => {});
+  await api("POST", "/api/auth/logout").catch(() => {});
   leave();
 });
 
 async function enter() {
-  const profile = await api("GET", "/api/profile");
-  $("welcome").hidden = true;
-  $("app").hidden = $("menu").hidden = false;
-  document.body.classList.add("chatting");
+  profile = await api("GET", "/api/profile");
+  cuisines = null;
   for (const element of document.querySelectorAll(".members-only")) element.hidden = !!guest;
   showProfile($("profile-form"), profile);
   // A guest is a test user with fixed rules.
   for (const field of $("profile-form").querySelectorAll("input, select")) field.disabled = !!guest;
   $("save-profile").hidden = !!guest;
   await Promise.all([restoreChat(), loadCart(), loadGroup(), loadLatestOrder()]);
-  $("message").focus();
+}
+
+// ---------- restaurants and menus ----------
+
+let cart = null;      // the last cart the server sent
+let cuisines = null;  // of this city, from the first full list
+let menu = null;      // the menu on screen
+let searching = 0;
+
+const minutes = (count) => `${count} min`;
+const rated = (stars) => make("span", { className: "rating", text: `★ ${stars.toFixed(1)}` });
+
+function restaurantCard(found) {
+  return make("li", {},
+    make("a", { className: "card restaurant", href: `#menu/${found.restaurant_id}` },
+      make("h2", { text: found.name }),
+      make("p", { className: "facts" }, rated(found.rating),
+        make("span", { text: minutes(found.eta_minutes) }), make("span", { text: found.cuisine })),
+      make("ul", { className: "lines" }, ...found.matching_dishes.slice(0, 2).map((dish) =>
+        make("li", {}, mark(dish.veg_type), make("span", { text: dish.name }), make("span"),
+          make("span", { className: "price", text: rupees(dish.price) }))))));
+}
+
+async function findRestaurants() {
+  const mine = ++searching;
+  $("browse-title").textContent = `Restaurants in ${profile.city}`;
+  const wanted = new URLSearchParams({ limit: 20 });
+  for (const [key, value] of new FormData($("filters"))) {
+    if (value.trim()) wanted.set(key, value === "on" ? "true" : value.trim());
+  }
+  let result;
+  try {
+    result = await api("GET", `/api/restaurants?${wanted}`);
+  } catch (error) {
+    if (mine === searching) $("found").textContent = error.message;
+    return;
+  }
+  if (mine !== searching) return;  // a newer search is on its way
+  const { restaurants } = result;
+  if (!cuisines && wanted.size === 1) {
+    cuisines = [...new Set(restaurants.map((one) => one.cuisine))].sort();
+    $("cuisine").replaceChildren(make("option", { value: "", text: "All cuisines" }),
+      ...cuisines.map((text) => make("option", { text })));
+  }
+  $("found").textContent = restaurants.length
+    ? `${restaurants.length} open now with food that fits your rules`
+    : "Nothing open fits. Try another dish, or fewer filters.";
+  $("restaurants").replaceChildren(...restaurants.map(restaurantCard));
+}
+
+let typing = null;
+$("filters").addEventListener("input", (event) => {
+  clearTimeout(typing);
+  typing = setTimeout(findRestaurants, event.target.type === "search" ? 300 : 0);
+});
+$("filters").addEventListener("submit", (event) => {
+  event.preventDefault();
+  clearTimeout(typing);
+  findRestaurants();
+});
+
+const SPICE = ["", "Mild", "A little spicy", "Spicy", "Very spicy", "Extremely spicy"];
+
+function whyNot(dish) {
+  if (dish.blocked_reason === "ALLERGEN_BLOCKED") {
+    return `Contains ${dish.allergens.join(", ").replaceAll("_", " ")}`;
+  }
+  return dish.blocked_reason === "DIET_BLOCKED" ? "Does not fit the diet" : "Closed now";
+}
+
+function menuRow(dish) {
+  const inCart = cart?.items.find((item) => item.dish_id === dish.dish_id);
+  const facts = [SPICE[dish.spice_level], dish.orderable ? null : whyNot(dish)].filter(Boolean);
+  return make("li", { className: dish.orderable ? "" : "blocked" },
+    mark(dish.veg_type),
+    make("div", {},
+      make("h3", { text: dish.name }),
+      make("p", { className: "facts" }, rated(dish.rating),
+        ...facts.map((text) => make("span", { text })))),
+    make("span", { className: "price", text: rupees(dish.price) }),
+    inCart ? stepper(inCart)
+      : dish.orderable
+        ? make("button", { type: "button", className: "add", text: "Add", ariaLabel: `Add ${dish.name}`, onclick: () => addDish(dish) })
+        : make("span"));
+}
+
+const backToList = () => make("a", { className: "back", href: "#restaurants" },
+  $("back").querySelector("svg").cloneNode(true), "All restaurants");
+
+function showMenu() {
+  if (!menu || $("dishes").hidden) return;
+  const { restaurant, dishes } = menu;
+  const good = dishes.filter((dish) => dish.orderable);
+  const rest = dishes.filter((dish) => !dish.orderable);
+  const list = (some) => make("ul", { className: "menu-list" }, ...some.map(menuRow));
+  $("dishes").replaceChildren(...[
+    backToList(),
+    make("h1", { text: restaurant.name }),
+    make("p", { className: "facts" }, rated(restaurant.rating),
+      make("span", { text: restaurant.cuisine }),
+      make("span", { text: restaurant.is_open ? "Open now" : "Closed now" })),
+    good.length > 0 && list(good),
+    rest.length > 0 && restaurant.is_open && make("h2", { text: "Not for you" }),
+    rest.length > 0 && list(rest),
+  ].filter(Boolean));
+}
+
+async function openMenu(id) {
+  if (menu?.restaurant.restaurant_id !== id) {
+    menu = null;
+    $("dishes").replaceChildren(make("p", { className: "hint", text: "Opening the menu" }));
+  }
+  try {
+    const answer = await api("GET", `/api/restaurants/${encodeURIComponent(id)}/menu`);
+    if (location.hash !== `#menu/${id}`) return;
+    menu = answer;
+    showMenu();
+  } catch (error) {
+    if (location.hash !== `#menu/${id}`) return;
+    $("dishes").replaceChildren(
+      backToList(),
+      make("p", { className: "problem", text: error.code === "OFFLINE" ? error.message : "This menu could not be opened" }));
+  }
+}
+
+async function addDish(dish, replace_cart = false) {
+  retirePreviews();
+  try {
+    showCart(await api("PUT", `/api/cart/items/${dish.dish_id}`, { quantity: 1, mode: "set", replace_cart }));
+  } catch (error) {
+    if (error.code !== "CART_RESTAURANT_CONFLICT") {
+      cartProblem(error.message);
+      return;
+    }
+    $("replace-text").textContent = `One order comes from one restaurant. Your cart has food from ${cart?.restaurant_name ?? "another one"}.`;
+    $("replace").onclick = () => {
+      $("replace-dialog").close();
+      addDish(dish, true);
+    };
+    $("replace-dialog").showModal();
+  }
+}
+
+// ---------- placing an order without Genie ----------
+
+// Same two steps as with Genie: the server makes a preview, and only its id can place the order.
+function reviewTicket(title, children, yes, id) {
+  const problem = make("p", { className: "problem", role: "alert" });
+  const place = make("button", { type: "button", className: "primary", text: yes, onclick: () => placeOrder(id, place, problem) });
+  $("review-dialog").replaceChildren(make("div", { className: "ticket" },
+    make("h2", { text: title }), ...children, problem,
+    make("div", { className: "row" },
+      make("button", { type: "button", text: "Not yet", onclick: () => $("review-dialog").close() }), place)));
+}
+
+async function review() {
+  retirePreviews();
+  try {
+    const preview = await api("POST", "/api/orders/preview", {});
+    reviewTicket(preview.cart.restaurant_name, slip(preview), "Place order", preview.confirmation_id);
+    $("review-dialog").showModal();
+  } catch (error) {
+    cartProblem(error.message);
+  }
+}
+
+async function placeOrder(confirmation_id, button, problem) {
+  button.disabled = true;
+  problem.textContent = "";
+  try {
+    const answer = await api("POST", "/api/orders", { confirmation_id });
+    if (answer.result === "needs_second_confirmation") {
+      reviewTicket("Please confirm once more",
+        answer.reasons.map((text) => make("p", { className: "warning", text })),
+        "Yes, I am sure", answer.second_confirmation_id);
+      return;
+    }
+    $("review-dialog").close();
+    showCart(null);
+    loadGroup();
+    follow(answer.order);
+    $("order-card").scrollIntoView({ block: "nearest" });
+  } catch (error) {
+    problem.textContent = error.message;
+    button.disabled = false;
+  }
 }
 
 // ---------- the chat ----------
@@ -315,14 +562,18 @@ function answerButtons(yes) {
     make("button", { type: "button", className: "primary", text: yes, onclick: () => say("Yes") }));
 }
 
+const slip = (preview) => [
+  dishLines(preview.cart.items),
+  totalLine(preview.cart.total),
+  make("p", { className: "hint", text: `About ${preview.eta_minutes} min to ${preview.address}` }),
+  ...preview.warnings.map((text) => make("p", { className: "warning", text })),
+];
+
 function showPreview(preview) {
   retirePreviews();
   add(make("div", { className: "ticket" },
     make("h2", { text: preview.cart.restaurant_name }),
-    dishLines(preview.cart.items),
-    totalLine(preview.cart.total),
-    make("p", { className: "hint", text: `About ${preview.eta_minutes} min to ${preview.address}` }),
-    ...preview.warnings.map((text) => make("p", { className: "warning", text })),
+    ...slip(preview),
     answerButtons("Place order")));
 }
 
@@ -390,7 +641,7 @@ async function say(text) {
       answering = null;
       $("send").disabled = false;
     }
-    if (!$("app").hidden) loadCart();
+    if (profile) loadCart();
   }
 }
 
@@ -417,25 +668,39 @@ $("message").addEventListener("keydown", (event) => {
 
 // ---------- the cart ----------
 
-function showCart(cart) {
+function stepper(item) {
+  const step = (quantity, label, text) => make("button", {
+    type: "button", text, ariaLabel: `${label} ${item.name}`,
+    onclick: () => setQuantity(item.dish_id, quantity),
+  });
+  return make("div", { className: "stepper" },
+    step(item.quantity - 1, "One less", "−"),
+    make("output", { text: item.quantity }),
+    step(item.quantity + 1, "One more", "+"));
+}
+
+// Said in the cart, because the chat may be hidden.
+const cartProblem = (text) => {
+  $("cart").querySelector(".problem")?.remove();
+  $("cart").append(make("p", { className: "problem", role: "alert", text }));
+  $("cart").scrollIntoView({ block: "nearest" });
+};
+
+function showCart(now) {
+  cart = now;
+  showMenu();
+  const count = cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
+  $("cart-bar").hidden = !count;
+  if (count) $("cart-bar").firstChild.textContent = `${count} ${count === 1 ? "dish" : "dishes"}, ${rupees(cart.total)}`;
   if (!cart?.items.length) {
-    $("cart").replaceChildren(make("p", { className: "hint", text: "Empty. Dishes you choose with Genie appear here." }));
+    $("cart").replaceChildren(make("p", { className: "hint", text: "Empty. Add dishes from a menu, or ask Genie." }));
     return;
   }
-  const lines = cart.items.map((item) => {
-    const step = (quantity, label, text) => make("button", {
-      type: "button", text, ariaLabel: `${label} ${item.name}`,
-      onclick: () => setQuantity(item.dish_id, quantity),
-    });
-    return make("li", {},
-      mark(item.veg_type),
-      make("span", { text: item.name }),
-      make("div", { className: "stepper" },
-        step(item.quantity - 1, "One less", "−"),
-        make("output", { text: item.quantity }),
-        step(item.quantity + 1, "One more", "+")),
-      make("span", { className: "price", text: rupees(item.line_total) }));
-  });
+  const lines = cart.items.map((item) => make("li", {},
+    mark(item.veg_type),
+    make("span", { text: item.name }),
+    stepper(item),
+    make("span", { className: "price", text: rupees(item.line_total) })));
   const mayOrder = !group || group.you_are_host;
   $("cart").replaceChildren(
     make("p", { className: "hint", text: `${cart.restaurant_name}, about ${cart.eta_minutes} min` }),
@@ -443,9 +708,11 @@ function showCart(cart) {
     totalLine(cart.total),
     ...cart.warnings.map((text) => make("p", { className: "warning", text })),
     mayOrder
-      ? make("button", { type: "button", className: "primary", text: "Review order", onclick: () => say("Show me the preview of my order") })
+      ? make("button", { type: "button", className: "primary", text: "Review order", onclick: review })
       : make("p", { className: "hint", text: "The person who started the group places the order" }));
 }
+
+$("cart-bar").addEventListener("click", () => $("cart-title").scrollIntoView({ block: "start" }));
 
 async function loadCart() {
   try {
@@ -459,8 +726,8 @@ async function setQuantity(dishId, quantity) {
   try {
     showCart(await api("PUT", `/api/cart/items/${dishId}`, { quantity, mode: "set" }));
   } catch (error) {
-    note(error.message, true);
-    loadCart();
+    await loadCart();
+    cartProblem(error.message);
   }
 }
 
@@ -502,7 +769,7 @@ async function cancel(order) {
   try {
     showOrder(await api("POST", `/api/orders/${order.order_id}/cancel`));
   } catch (error) {
-    note(error.message, true);
+    $("order").append(make("p", { className: "problem", role: "alert", text: error.message }));
   }
 }
 
@@ -549,12 +816,15 @@ for (const button of document.querySelectorAll("[data-close]")) {
 $("profile-form").addEventListener("submit", (event) => {
   event.preventDefault();
   submit(event.target, async () => {
-    const profile = { ...readProfile(event.target), address: event.target.address.value.trim() || null };
-    showProfile(event.target, await api("PUT", "/api/profile", profile));
+    const wanted = { ...readProfile(event.target), address: event.target.address.value.trim() || null };
+    if (profile.city !== wanted.city) cuisines = null;
+    profile = await api("PUT", "/api/profile", wanted);
+    showProfile(event.target, profile);
     $("profile-dialog").close();
     retirePreviews();
     note("Your food rules are saved");
-    loadCart();
+    await loadCart();
+    showPage();
   });
 });
 
@@ -683,8 +953,14 @@ if (Recognition) {
 // ---------- start ----------
 
 chooseTab("guest");
+api("GET", "/api/auth/options").then(({ google }) => {
+  googleIsOn = google;
+  $("google").hidden = !google || tab === "google";
+}).catch(() => {});
 try {
   await enter();
-} catch {
-  leave();
+  if (!location.hash) history.replaceState(null, "", "#restaurants");
+} catch (error) {
+  if (error.code === "UNAUTHENTICATED") forgetEverything();
 }
+showPage();

@@ -11,12 +11,17 @@
   </head>
   <body>
     <header class="top">
+      <a id="back" class="back" href="#start" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>Back
+      </a>
       <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="28" height="28">Twiggy</a>
       <nav id="menu" hidden>
+        <a href="#restaurants">Restaurants</a>
+        <a href="#genie">Genie</a>
         <button type="button" data-open="group-dialog">Group order</button>
         <button type="button" data-open="profile-dialog">My food rules</button>
         <button type="button" data-open="connect-dialog" class="members-only">Connect</button>
-        <button type="button" id="log-out">Log out</button>
+        <button type="button" id="log-out" class="members-only">Log out</button>
       </nav>
     </header>
 
@@ -43,7 +48,16 @@
         </div>
       </section>
       <section class="card enter">
-        <div class="tabs" role="tablist" aria-label="How to start">
+        <p id="resume" class="resume" hidden>Your test user is still here <a class="button" href="#restaurants">Continue</a></p>
+        <div id="google" hidden>
+          <a class="button google" href="/api/auth/google">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24s.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+            Continue with Google
+          </a>
+          <p class="or"><span>or</span></p>
+        </div>
+        <h2 id="rules-title" hidden>One last step: your food rules</h2>
+        <div class="tabs" id="tabs" role="tablist" aria-label="How to start">
           <button type="button" role="tab" id="tab-guest" aria-controls="enter" aria-selected="true">Try it now</button>
           <button type="button" role="tab" id="tab-signup" aria-controls="enter" aria-selected="false" tabindex="-1">Sign up</button>
           <button type="button" role="tab" id="tab-login" aria-controls="enter" aria-selected="false" tabindex="-1">Log in</button>
@@ -58,14 +72,31 @@
           </div>
           <div id="enter-profile"></div>
           <p class="problem" role="alert"></p>
-          <button class="primary" id="enter-button">Start chatting</button>
+          <button class="primary" id="enter-button">See restaurants</button>
           <p class="hint" id="enter-hint">No account needed. This makes a test user for this browser tab.</p>
         </form>
       </section>
     </main>
 
     <main id="app" class="app" hidden>
-      <section class="chat" aria-label="Chat with Genie">
+      <section id="browse" class="browse" aria-label="Restaurants" hidden>
+        <h1 id="browse-title">Restaurants</h1>
+        <form id="filters" class="filters" role="search">
+          <label class="hidden-label" for="query">Search for a dish or cuisine</label>
+          <input id="query" name="query" type="search" maxlength="100" placeholder="Search for a dish or cuisine" autocomplete="off">
+          <label class="hidden-label" for="cuisine">Cuisine</label>
+          <select id="cuisine" name="cuisine"><option value="">All cuisines</option></select>
+          <label class="toggle"><input type="checkbox" name="veg_only"> Veg only</label>
+          <label class="toggle"><input type="checkbox" name="max_price" value="200"> Up to ₹200</label>
+          <label class="toggle"><input type="checkbox" name="min_rating" value="4"> Rated 4 or more</label>
+        </form>
+        <p id="found" class="hint" role="status"></p>
+        <ul id="restaurants" class="restaurants"></ul>
+      </section>
+
+      <section id="dishes" class="browse" aria-label="Menu" hidden></section>
+
+      <section id="chat" class="chat" hidden aria-label="Chat with Genie">
         <div id="messages" class="messages" role="log" aria-live="polite" tabindex="0"></div>
         <form id="composer" class="composer">
           <button type="button" id="mic" class="round" aria-pressed="false" aria-label="Speak your message" title="Speak your message" hidden>
@@ -87,6 +118,8 @@
         </div>
       </section>
 
+      <button type="button" id="cart-bar" class="primary cart-bar" hidden><span></span><span>View cart</span></button>
+
       <aside class="side" aria-label="Cart and orders">
         <section class="card" id="group-card" hidden></section>
         <section class="card" aria-labelledby="cart-title">
@@ -99,6 +132,17 @@
         </section>
       </aside>
     </main>
+
+    <dialog id="review-dialog" class="review" aria-label="Review your order"></dialog>
+
+    <dialog id="replace-dialog" aria-labelledby="replace-title">
+      <h2 id="replace-title">Start a new cart?</h2>
+      <p id="replace-text"></p>
+      <div class="row">
+        <button type="button" class="quiet" data-close>Keep my cart</button>
+        <button type="button" class="primary" id="replace">Start a new cart</button>
+      </div>
+    </dialog>
 
     <dialog id="profile-dialog" aria-labelledby="profile-title">
       <form id="profile-form">

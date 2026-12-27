@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.agent.genie import Genie
@@ -15,6 +15,7 @@ from app.agent.model import Model
 from app.agent.providers import choose_model
 from app.api.chat import router as chat_router
 from app.api.food import router as food_router
+from app.api.google import router as google_router
 from app.api.group import router as group_router
 from app.api.routes import router
 from app.config import Settings, get_settings
@@ -22,6 +23,7 @@ from app.db.session import DATABASE_TROUBLE, Database
 from app.errors import AppError
 from app.mcp.server import build_mcp_app
 from app.middleware import BusyWhenDatabaseIsDown, RequestGuard
+from app.services.google import GoogleSignIn
 from app.services.rate_limit import RateLimiter
 from app.services.shop import Shop
 
@@ -76,6 +78,7 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
     app.state.database = database
     app.state.limiter = limiter
     app.state.shop = shop
+    app.state.google = GoogleSignIn(settings)
     app.state.genie = Genie(settings, database, mcp_app, model) if model else None
     app.add_middleware(
         RequestGuard,
@@ -88,12 +91,19 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
         app.add_exception_handler(trouble, on_database_trouble)
 
     app.include_router(router)
+    app.include_router(google_router)
     app.include_router(food_router)
     app.include_router(chat_router)
     app.include_router(group_router)
 
     @app.get("/", include_in_schema=False)
-    async def home() -> FileResponse:
+    async def home(request: Request) -> Response:
+        # 127.0.0.1 is this computer too, but to a browser it is another website, so every login
+        # there would be refused. Send people to the one address that works.
+        same_computer = settings.public_base_url.replace("//localhost", "//127.0.0.1")
+        opened = str(request.base_url).rstrip("/")
+        if opened == same_computer != settings.public_base_url:
+            return RedirectResponse(settings.public_base_url)
         return FileResponse(WEB / "index.html")
 
     app.mount("/static", StaticFiles(directory=WEB / "static"))

@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     mcp_token_days: int = 30
     eval_token_days: int = 7
 
+    # Sign in with Google. Without both, the button is hidden and passwords still work.
+    google_client_id: str = ""
+    google_client_secret: SecretStr = SecretStr("")
+
     login_per_minute_email: int = 5
     login_per_minute_ip: int = 30
     signup_per_minute_ip: int = 10
