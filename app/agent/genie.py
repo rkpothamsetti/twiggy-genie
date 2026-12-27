@@ -15,6 +15,7 @@ from starlette.types import ASGIApp
 
 from app.agent import history
 from app.agent.consent import is_clear_yes
+from app.agent.language import language_of
 from app.agent.limits import StatedLimits
 from app.agent.model import Model, Reply, Usage
 from app.agent.prompt import SYSTEM
@@ -156,6 +157,8 @@ class Genie:
                 )
                 await toolbox.load()
                 app_data = {
+                    "answer_in": language_of(message)
+                    or ("the language of this chat" if conversation.messages else "English"),
                     "diet": " and ".join(sorted(eater.diets)),
                     "allergies": sorted(eater.allergens | eater.unverified),
                     "city": profile.city,

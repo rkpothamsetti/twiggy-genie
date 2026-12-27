@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from app.agent.consent import is_clear_yes
+from app.agent.language import language_of
 from app.agent.limits import StatedLimits
 from app.errors import AppError
 from tests.dataset import dishes
@@ -310,6 +311,21 @@ def test_limits_said_in_hindi(message, total, allergens):
 def app_data(chat) -> dict:
     text = chat.model.seen[0]["messages"][-1]["content"][1]["text"]
     return json.loads(text.removeprefix("[app data]\n"))
+
+
+@pytest.mark.parametrize(
+    ("message", "language"),
+    [
+        ("Kadai paneer from Tadka Cafe 73, one plate", "English"),
+        ("jain food, gluten free", "English"),
+        ("do you have dal makhani and naan", "English"),
+        ("Mujhe kuch meetha chahiye", "Hinglish, in English letters"),
+        ("मुझे डोसा चाहिए", "Hindi, in Devanagari letters"),
+        ("yes", None),
+    ],
+)
+def test_the_language_to_answer_in(message, language):
+    assert language_of(message) == language
 
 
 def test_the_usual_comes_from_real_orders(chat):
