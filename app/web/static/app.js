@@ -13,6 +13,39 @@ function make(tag, { text, className, ...rest } = {}, ...children) {
   return element;
 }
 
+function drawn(tag, attributes = {}, ...children) {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  element.append(...children);
+  return element;
+}
+
+const icon = (name) => drawn("svg", { class: "icon", "aria-hidden": "true" },
+  drawn("use", { href: `/static/icons.svg#${name}` }));
+
+// "Chole Bhature (Combo)" uses the drawing of Chole Bhature. scripts/draw_food.py makes them.
+function picture(dishName) {
+  const id = dishName.replace(/ \(.*\)$/, "").toLowerCase().replaceAll(" ", "-");
+  return make("span", { className: "picture" },
+    drawn("svg", { "aria-hidden": "true" }, drawn("use", { href: `/static/food.svg#${id}` })));
+}
+
+// Draws a part again without losing the place of someone who uses the keyboard.
+function redraw(box, ...children) {
+  const label = box.contains(document.activeElement) && document.activeElement.getAttribute("aria-label");
+  box.replaceChildren(...children.filter(Boolean));
+  if (label) box.querySelector(`[aria-label="${CSS.escape(label)}"]`)?.focus({ preventScroll: true });
+}
+
+let toastTimer = null;
+function toast(text, bad = false) {
+  $("toast").textContent = text;
+  $("toast").classList.toggle("bad", bad);
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $("toast").hidden = true; }, 5000);
+}
+
 // ---------- talking to the server ----------
 
 // Members have a cookie that scripts cannot read. Guests have a token for this tab only.
@@ -73,6 +106,29 @@ for (const id of ["enter-profile", "profile-fields"]) {
   $(id).append($("profile-template").content.cloneNode(true));
 }
 
+// The right end of the slider means no budget. A budget the slider cannot show stays exact.
+function showBudget(slider, exact) {
+  if (exact === undefined) delete slider.dataset.exact;
+  else {
+    slider.dataset.exact = exact ?? "";
+    slider.value = exact ?? slider.max;
+  }
+  const budget = budgetOf(slider);
+  const text = budget ? rupees(budget) : "No limit";
+  slider.closest("label").querySelector("output").textContent = text;
+  slider.setAttribute("aria-valuetext", text);
+}
+
+function budgetOf(slider) {
+  if (slider.dataset.exact !== undefined) return Number(slider.dataset.exact) || null;
+  return slider.value === slider.max ? null : Number(slider.value);
+}
+
+for (const slider of document.querySelectorAll("[name=budget]")) {
+  showBudget(slider, null);
+  slider.addEventListener("input", () => showBudget(slider));
+}
+
 function readProfile(form) {
   const data = new FormData(form);
   const others = data.get("other").split(",").map((word) => word.trim()).filter(Boolean);
@@ -80,7 +136,7 @@ function readProfile(form) {
     diet: data.get("diet"),
     city: data.get("city"),
     allergens: [...data.getAll("allergen"), ...others],
-    budget: data.get("budget") ? Number(data.get("budget")) : null,
+    budget: budgetOf(form.budget),
   };
 }
 
@@ -91,7 +147,7 @@ function showProfile(form, profile) {
     box.checked = profile.allergens.includes(box.value);
   }
   form.other.value = profile.unverified_allergens.join(", ").replaceAll("_", " ");
-  form.budget.value = profile.budget ?? "";
+  showBudget(form.budget, profile.budget);
   form.address.value = profile.address ?? "";
 }
 
@@ -185,8 +241,9 @@ function forgetEverything() {
   answering?.abort();
   clearInterval(groupTimer);
   sessionStorage.clear();
-  guest = session = group = profile = null;
-  $("group-card").hidden = $("order-card").hidden = true;
+  guest = session = group = profile = menu = tracked = shownOrder = reviewed = null;
+  $("group-card").hidden = $("track-link").hidden = true;
+  closeGenie();
 }
 
 function leave() {
@@ -198,7 +255,7 @@ function leave() {
 
 // ---------- which page is open ----------
 
-// The address says it (#restaurants, #menu/R012, #genie), so the browser's own Back works too.
+// The address says it (#restaurants, #menu/R012, #review, #order/…), so the browser's own Back works too.
 const PROBLEMS = {
   "google-cancelled": "Google sign-in was cancelled",
   "google-failed": "Google sign-in did not work. Please try again.",
@@ -227,19 +284,22 @@ function showPage() {
     }
     return;
   }
-  const open = page === "genie" ? "chat" : page === "menu" && id ? "dishes" : "browse";
-  for (const name of ["browse", "dishes", "chat"]) $(name).hidden = name !== open;
+  const open = { menu: id && "dishes", review: "review-page", order: id && "order-page" }[page] || "browse";
+  for (const name of ["browse", "dishes", "review-page", "order-page"]) $(name).hidden = name !== open;
+  $("app").classList.toggle("wide", open === "review-page" || open === "order-page");
   for (const link of $("menu").querySelectorAll("a")) {
-    if ((link.hash === "#genie") === (open === "chat")) link.setAttribute("aria-current", "page");
+    if ((link === $("track-link")) === (open === "order-page")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+  reviewed = null;
   if (open === "browse") findRestaurants();
   if (open === "dishes") openMenu(id);
-  if (open === "chat") messages.scrollTop = messages.scrollHeight;
+  if (open === "review-page") openReview();
+  if (open === "order-page") openOrder(id);
 }
 window.addEventListener("hashchange", () => {
+  closeGenie();
   scrollTo(0, 0);
-  $("app").scrollTop = 0;
   showPage();
 });
 
@@ -267,16 +327,18 @@ let menu = null;      // the menu on screen
 let searching = 0;
 
 const minutes = (count) => `${count} min`;
-const rated = (stars) => make("span", { className: "rating", text: `★ ${stars.toFixed(1)}` });
+const rated = (stars) => make("span", { className: "rating", text: stars.toFixed(1), ariaLabel: `Rated ${stars.toFixed(1)}` });
+const dishName = (dish) => make("span", { className: "dish-name" }, mark(dish.veg_type), dish.name);
 
 function restaurantCard(found) {
   return make("li", {},
     make("a", { className: "card restaurant", href: `#menu/${found.restaurant_id}` },
       make("h2", { text: found.name }),
       make("p", { className: "facts" }, rated(found.rating),
-        make("span", { text: minutes(found.eta_minutes) }), make("span", { text: found.cuisine })),
-      make("ul", { className: "lines" }, ...found.matching_dishes.slice(0, 2).map((dish) =>
-        make("li", {}, mark(dish.veg_type), make("span", { text: dish.name }), make("span"),
+        make("span", { className: "with-icon" }, icon("clock"), minutes(found.eta_minutes)),
+        make("span", { text: found.cuisine })),
+      make("ul", { className: "tiles" }, ...found.matching_dishes.slice(0, 3).map((dish) =>
+        make("li", {}, picture(dish.name), dishName(dish),
           make("span", { className: "price", text: rupees(dish.price) }))))));
 }
 
@@ -304,7 +366,7 @@ async function findRestaurants() {
   $("found").textContent = restaurants.length
     ? `${restaurants.length} open now with food that fits your rules`
     : "Nothing open fits. Try another dish, or fewer filters.";
-  $("restaurants").replaceChildren(...restaurants.map(restaurantCard));
+  $("restaurant-list").replaceChildren(...restaurants.map(restaurantCard));
 }
 
 let typing = null;
@@ -331,9 +393,9 @@ function menuRow(dish) {
   const inCart = cart?.items.find((item) => item.dish_id === dish.dish_id);
   const facts = [SPICE[dish.spice_level], dish.orderable ? null : whyNot(dish)].filter(Boolean);
   return make("li", { className: dish.orderable ? "" : "blocked" },
-    mark(dish.veg_type),
+    picture(dish.name),
     make("div", {},
-      make("h3", { text: dish.name }),
+      make("h3", {}, dishName(dish)),
       make("p", { className: "facts" }, rated(dish.rating),
         ...facts.map((text) => make("span", { text })))),
     make("span", { className: "price", text: rupees(dish.price) }),
@@ -344,7 +406,7 @@ function menuRow(dish) {
 }
 
 const backToList = () => make("a", { className: "back", href: "#restaurants" },
-  $("back").querySelector("svg").cloneNode(true), "All restaurants");
+  icon("back"), "All restaurants");
 
 function showMenu() {
   if (!menu || $("dishes").hidden) return;
@@ -352,7 +414,7 @@ function showMenu() {
   const good = dishes.filter((dish) => dish.orderable);
   const rest = dishes.filter((dish) => !dish.orderable);
   const list = (some) => make("ul", { className: "menu-list" }, ...some.map(menuRow));
-  $("dishes").replaceChildren(...[
+  redraw($("dishes"), ...[
     backToList(),
     make("h1", { text: restaurant.name }),
     make("p", { className: "facts" }, rated(restaurant.rating),
@@ -361,7 +423,7 @@ function showMenu() {
     good.length > 0 && list(good),
     rest.length > 0 && restaurant.is_open && make("h2", { text: "Not for you" }),
     rest.length > 0 && list(rest),
-  ].filter(Boolean));
+  ]);
 }
 
 async function openMenu(id) {
@@ -400,48 +462,80 @@ async function addDish(dish, replace_cart = false) {
   }
 }
 
-// ---------- placing an order without Genie ----------
+// ---------- the review page ----------
 
 // Same two steps as with Genie: the server makes a preview, and only its id can place the order.
-function reviewTicket(title, children, yes, id) {
-  const problem = make("p", { className: "problem", role: "alert" });
-  const place = make("button", { type: "button", className: "primary", text: yes, onclick: () => placeOrder(id, place, problem) });
-  $("review-dialog").replaceChildren(make("div", { className: "ticket" },
-    make("h2", { text: title }), ...children, problem,
-    make("div", { className: "row" },
-      make("button", { type: "button", text: "Not yet", onclick: () => $("review-dialog").close() }), place)));
-}
+let reviewed = null;  // what the preview on this page shows. null: another page is open
+let reviewing = 0;
+const fingerprint = (of) => JSON.stringify(of?.items.map((item) => [item.dish_id, item.quantity, item.unit_price]) ?? []);
 
-async function review() {
+const reviewPage = (...parts) => redraw($("review-page"),
+  cart?.restaurant_id
+    ? make("a", { className: "back", href: `#menu/${cart.restaurant_id}` }, icon("back"), "Back to the menu")
+    : backToList(),
+  make("h1", { text: "Review your order" }), ...parts);
+
+async function openReview(problem = "") {
+  const mine = ++reviewing;
+  reviewed = fingerprint(cart);
   retirePreviews();
+  let preview;
   try {
-    const preview = await api("POST", "/api/orders/preview", {});
-    reviewTicket(preview.cart.restaurant_name, slip(preview), "Place order", preview.confirmation_id);
-    $("review-dialog").showModal();
+    if (cart?.items.length) preview = await api("POST", "/api/orders/preview", {});
   } catch (error) {
-    cartProblem(error.message);
+    problem ||= error.message;
   }
+  if (mine !== reviewing || location.hash !== "#review") return;
+  if (!preview) {
+    reviewPage(problem
+      ? make("p", { className: "problem", role: "alert", text: problem })
+      : make("p", { className: "hint", text: "Your cart is empty. Pick a restaurant to start." }));
+    return;
+  }
+  reviewed = fingerprint(preview.cart);
+  reviewPage(make("div", { className: "split" },
+    make("section", { className: "card" },
+      make("h2", { text: preview.cart.restaurant_name }),
+      cartLines(preview.cart.items),
+      make("a", { className: "add-more", href: `#menu/${preview.cart.restaurant_id}`, text: "Add more dishes" })),
+    billTicket("Your bill", slip(preview), "Place order", preview.confirmation_id, problem)));
 }
 
-async function placeOrder(confirmation_id, button, problem) {
+function billTicket(title, children, yes, id, problem = "") {
+  const place = make("button", { type: "button", className: "primary", text: yes, onclick: () => placeOrder(id, place) });
+  return make("div", { className: "ticket" }, make("h2", { text: title }), ...children,
+    make("p", { className: "problem", role: "alert", text: problem }),
+    make("div", { className: "row" }, place));
+}
+
+// The server words these for AI assistants. People get their own words.
+const PLACING_PROBLEMS = {
+  CONFIRMATION_ALREADY_USED: "This order was already placed. Open Track order to see it.",
+  CONFIRMATION_EXPIRED: "This page was open for a long time. Check your order and place it again.",
+  CONFIRMATION_INVALID: "Something changed since you opened this page. Check your order and place it again.",
+};
+
+async function placeOrder(confirmation_id, button) {
   button.disabled = true;
-  problem.textContent = "";
   try {
     const answer = await api("POST", "/api/orders", { confirmation_id });
     if (answer.result === "needs_second_confirmation") {
-      reviewTicket("Please confirm once more",
+      const again = billTicket("Please confirm once more",
         answer.reasons.map((text) => make("p", { className: "warning", text })),
         "Yes, I am sure", answer.second_confirmation_id);
+      again.querySelector(".row").prepend(
+        make("button", { type: "button", text: "Not yet", onclick: () => openReview() }));
+      button.closest(".ticket").replaceWith(again);
+      again.querySelector(".primary").focus();
       return;
     }
-    $("review-dialog").close();
+    reviewed = null;
+    follow(answer.order);
+    go(`order/${answer.order.order_id}`);
     showCart(null);
     loadGroup();
-    follow(answer.order);
-    $("order-card").scrollIntoView({ block: "nearest" });
   } catch (error) {
-    problem.textContent = error.message;
-    button.disabled = false;
+    openReview(PLACING_PROBLEMS[error.code] ?? error.message);  // a new preview, and still nothing is ordered without a new click
   }
 }
 
@@ -472,7 +566,7 @@ function showEmptyChat() {
   const chips = IDEAS.map((text) =>
     make("button", { type: "button", text, onclick: () => say(text) }));
   messages.replaceChildren(make("div", { className: "empty-chat" },
-    make("h2", { text: "What would you like to eat?" }),
+    make("p", { className: "bubble genie", text: "What would you like to eat? I check every dish against your food rules." }),
     make("div", { className: "chips" }, ...chips)));
 }
 
@@ -596,7 +690,7 @@ async function say(text) {
   const thinking = add(make("p", { className: "note thinking", text: "Genie is thinking" }));
   const me = answering = new AbortController();
   $("send").disabled = true;
-  let current = null, trace = null, spoken = "";
+  let current = null, trace = null, spoken = "", ordered = null;
   const later = [];  // tickets go below Genie's words
   try {
     const response = await send("POST", "/api/chat", { message: text, session_id: session }, me.signal);
@@ -623,6 +717,7 @@ async function say(text) {
       } else if (kind === "ask_again") {
         later.push(() => showAskAgain(data));
       } else if (kind === "order") {
+        ordered = data.order_id;
         showCart(null);
         loadGroup();
         follow(data);
@@ -633,6 +728,7 @@ async function say(text) {
     }
     for (const show of later) show();
     if (spoken.trim()) speak(spoken);
+    if (ordered) go(`order/${ordered}`);
   } catch (error) {
     if (error.name !== "AbortError") note(error instanceof Refused ? error.message : "The connection broke. Please try again.", true);
   } finally {
@@ -666,6 +762,37 @@ $("message").addEventListener("keydown", (event) => {
   }
 });
 
+// ---------- the Genie panel, over every page ----------
+
+const isPhone = matchMedia("(max-width: 860px)");
+
+function openGenie() {
+  $("genie").hidden = false;
+  $("ask").hidden = true;
+  $("ask").setAttribute("aria-expanded", "true");
+  $("app").inert = document.querySelector(".top").inert = isPhone.matches;  // it covers the page there
+  messages.scrollTop = messages.scrollHeight;
+  if (isPhone.matches) $("close-genie").focus();  // the keyboard would hide half the screen
+  else $("message").focus();
+}
+
+function closeGenie() {
+  const hadFocus = $("genie").contains(document.activeElement);
+  // A preview made in the chat replaced the one on the review page.
+  if (reviewed !== null && messages.querySelector(".ticket:not(.old)")) openReview();
+  $("genie").hidden = true;
+  $("ask").hidden = false;
+  $("ask").setAttribute("aria-expanded", "false");
+  $("app").inert = document.querySelector(".top").inert = false;
+  if (hadFocus) $("ask").focus();
+}
+
+$("ask").addEventListener("click", openGenie);
+$("close-genie").addEventListener("click", closeGenie);
+$("genie").addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeGenie();
+});
+
 // ---------- the cart ----------
 
 function stepper(item) {
@@ -679,40 +806,41 @@ function stepper(item) {
     step(item.quantity + 1, "One more", "+"));
 }
 
-// Said in the cart, because the chat may be hidden.
-const cartProblem = (text) => {
-  $("cart").querySelector(".problem")?.remove();
-  $("cart").append(make("p", { className: "problem", role: "alert", text }));
-  $("cart").scrollIntoView({ block: "nearest" });
-};
+const cartProblem = (text) => toast(text, true);
 
+const cartLines = (items) => make("ul", { className: "lines cart-lines" }, ...items.map((item) => make("li", {},
+  picture(item.name),
+  make("div", {}, dishName(item),
+    make("span", { className: "price", text: rupees(item.unit_price * item.quantity) })),
+  stepper(item))));
+
+function cartParts() {
+  const mayOrder = !group || group.you_are_host;
+  return [
+    make("p", { className: "hint", text: `${cart.restaurant_name}, about ${cart.eta_minutes} min` }),
+    cartLines(cart.items),
+    totalLine(cart.total),
+    ...cart.warnings.map((text) => make("p", { className: "warning", text })),
+    mayOrder
+      ? make("a", { className: "button primary", href: "#review", text: "Review order", onclick: closeGenie })
+      : make("p", { className: "hint", text: "The person who started the group places the order" }),
+  ];
+}
+
+// The cart is on the page and in the Genie panel. Both show the same thing.
 function showCart(now) {
   cart = now;
   showMenu();
   const count = cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
   $("cart-bar").hidden = !count;
+  $("genie").classList.toggle("has-cart", count > 0);
   if (count) $("cart-bar").firstChild.textContent = `${count} ${count === 1 ? "dish" : "dishes"}, ${rupees(cart.total)}`;
-  if (!cart?.items.length) {
-    $("cart").replaceChildren(make("p", { className: "hint", text: "Empty. Add dishes from a menu, or ask Genie." }));
-    return;
+  for (const box of document.querySelectorAll(".cart")) {
+    redraw(box, ...(count ? cartParts()
+      : [make("p", { className: "hint", text: "Empty. Add dishes from a menu, or ask Genie." })]));
   }
-  const lines = cart.items.map((item) => make("li", {},
-    mark(item.veg_type),
-    make("span", { text: item.name }),
-    stepper(item),
-    make("span", { className: "price", text: rupees(item.line_total) })));
-  const mayOrder = !group || group.you_are_host;
-  $("cart").replaceChildren(
-    make("p", { className: "hint", text: `${cart.restaurant_name}, about ${cart.eta_minutes} min` }),
-    make("ul", { className: "lines" }, ...lines),
-    totalLine(cart.total),
-    ...cart.warnings.map((text) => make("p", { className: "warning", text })),
-    mayOrder
-      ? make("button", { type: "button", className: "primary", text: "Review order", onclick: review })
-      : make("p", { className: "hint", text: "The person who started the group places the order" }));
+  if (reviewed !== null && reviewed !== fingerprint(cart)) openReview();
 }
-
-$("cart-bar").addEventListener("click", () => $("cart-title").scrollIntoView({ block: "start" }));
 
 async function loadCart() {
   try {
@@ -741,51 +869,134 @@ const STEPS = {
   DELIVERED: "Delivered",
   CANCELLED: "Cancelled",
 };
+const STEP_ICONS = {
+  PLACED: "receipt", ACCEPTED: "store", PREPARING: "chef", OUT_FOR_DELIVERY: "rider", DELIVERED: "box", CANCELLED: "close",
+};
 const isOver = (order) => ["DELIVERED", "CANCELLED"].includes(order.status);
+const clock = (at) => new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 let following = null;
+let tracked = null;     // the order that is on its way
+let shownOrder = null;  // the order on the tracking page: { id, map }
+let riding = null;
 
 function stopFollowing() {
   following?.abort();
   following = null;
+  clearInterval(riding);
+}
+
+async function openOrder(id) {
+  if (shownOrder?.id !== id) {
+    shownOrder = { id, map: null };
+    $("order-page").replaceChildren(make("p", { className: "hint", text: "Opening your order" }));
+    loadMap(shownOrder);
+  }
+  if (tracked?.order_id === id) return showOrder(tracked);
+  try {
+    const order = await api("GET", `/api/orders/${encodeURIComponent(id)}`);
+    if (isOver(order)) showOrder(order);
+    else follow(order);
+  } catch (error) {
+    if (location.hash !== `#order/${id}`) return;
+    shownOrder = null;
+    $("order-page").replaceChildren(backToList(),
+      make("p", { className: "problem", text: error.code === "OFFLINE" ? error.message : "This order could not be opened" }));
+  }
+}
+
+// The map is an extra: without it the page still shows every step.
+async function loadMap(page) {
+  try {
+    page.map = drawMap(await api("GET", `/api/orders/${encodeURIComponent(page.id)}/route`));
+  } catch { return; }
+  if (page === shownOrder && page.order) showOrder(page.order);
+}
+
+function stepList(order) {
+  const now = order.timeline.findIndex((step) => step.status === order.status);
+  const steps = order.timeline.map(({ status, at }, index) => {
+    const done = index < now || (index === now && order.status === "DELIVERED");
+    return make("li", { className: done ? "done" : index === now ? "now" : "" },
+      make("span", { className: "dot" }, icon(done ? "check" : STEP_ICONS[status])),
+      make("span", { text: STEPS[status] }),
+      index <= now && make("time", { className: "hint", dateTime: at, text: clock(at) }));
+  });
+  if (now >= 0) steps[now].setAttribute("aria-current", "step");
+  return make("ol", { className: "steps" }, ...steps);
 }
 
 function showOrder(order) {
-  $("order-card").hidden = false;
-  const now = order.timeline.findIndex((step) => step.status === order.status);
-  const steps = order.timeline.map(({ status }, index) => make("li", {
-    className: index < now || (index === now && isOver(order)) ? "done" : index === now ? "done now" : "",
-    text: STEPS[status],
-  }));
-  if (now >= 0) steps[now].setAttribute("aria-current", "step");
+  if (location.hash !== `#order/${order.order_id}` || shownOrder?.id !== order.order_id) return;
+  shownOrder.order = order;
+  const { map } = shownOrder;
+  const arrives = order.timeline.at(-1).at;
   const canCancel = ["PLACED", "ACCEPTED"].includes(order.status);
-  $("order").replaceChildren(
-    make("p", { className: "hint", text: `${order.restaurant_name}, ${rupees(order.total)}` }),
-    dishLines(order.items),
-    make("ol", { className: "steps" }, ...steps),
-    canCancel && make("button", { type: "button", text: "Cancel order", onclick: () => cancel(order) }) || "");
+  redraw($("order-page"),
+    backToList(),
+    make("div", { className: "title" },
+      make("h1", { text: STEPS[order.status] }),
+      make("p", { className: "hint", text: order.status === "CANCELLED" ? "Nothing will be delivered"
+        : order.status === "DELIVERED" ? `Arrived at ${clock(arrives)}`
+          : `Arrives at ${clock(arrives)}. This demo ride is faster than the real ${order.eta_minutes} min.` })),
+    make("div", { className: "split" },
+      make("div", { className: "stack" },
+        make("section", { className: "card" }, stepList(order),
+          canCancel && make("button", { type: "button", text: "Cancel order", onclick: () => cancel(order) })),
+        make("section", { className: "card" },
+          make("h2", { text: order.restaurant_name }), dishLines(order.items), totalLine(order.total),
+          make("p", { className: "hint", text: `To ${order.address}` }))),
+      map && make("figure", { className: "card map" }, map.element,
+        make("figcaption", { className: "hint", text: `About ${map.km} km by road. Direction and distance are real, the streets are drawn.` }))));
+  clearInterval(riding);
+  if (!map) return;
+  const ride = () => map.ride(rideProgress(order));
+  ride();
+  if (order.status === "OUT_FOR_DELIVERY") riding = setInterval(ride, 1000);
+}
+
+// From 0 at the kitchen to 1 at the door. null: nobody is riding.
+function rideProgress(order) {
+  if (order.status === "CANCELLED") return null;
+  if (order.status === "DELIVERED") return 1;
+  if (order.status !== "OUT_FOR_DELIVERY") return 0;
+  const [from, to] = order.timeline.slice(-2).map((step) => Date.parse(step.at));
+  return Math.min(1, Math.max(0, (Date.now() - from) / (to - from)));
 }
 
 async function cancel(order) {
   try {
-    showOrder(await api("POST", `/api/orders/${order.order_id}/cancel`));
+    const now = await api("POST", `/api/orders/${order.order_id}/cancel`);
+    stopFollowing();
+    showOrder(now);
+    loadLatestOrder();  // another order may still be on its way
   } catch (error) {
-    $("order").append(make("p", { className: "problem", role: "alert", text: error.message }));
+    toast(error.message, true);
   }
 }
 
-// Every change is pushed by the server, shown on the right and announced in the chat.
+function setTracked(order) {
+  tracked = isOver(order) ? null : order;
+  $("track-link").hidden = !tracked;
+  $("track-link").href = `#order/${order.order_id}`;
+}
+
+// The server pushes every change. It goes on the tracking page, or in a short message elsewhere.
 async function follow(order) {
   stopFollowing();
   const me = following = new AbortController();
   let last = order.status;
+  setTracked(order);
   showOrder(order);
   while (!me.signal.aborted && !isOver(order)) {
     try {
       const response = await send("GET", `/api/orders/${order.order_id}/live`, null, me.signal);
       for await (const [, now] of events(response)) {
         order = now;
-        showOrder(order);
-        if (order.status !== last) note(`${order.restaurant_name}: ${STEPS[order.status].toLowerCase()}`);
+        setTracked(order);
+        if (order.status !== last) {
+          showOrder(order);
+          if (location.hash !== `#order/${order.order_id}`) toast(`${order.restaurant_name}: ${STEPS[order.status].toLowerCase()}`);
+        }
         last = order.status;
       }
     } catch (error) {
@@ -796,9 +1007,72 @@ async function follow(order) {
 }
 
 async function loadLatestOrder() {
-  $("order-card").hidden = true;
-  const [latest] = await api("GET", "/api/orders").catch(() => []);
-  if (latest && !isOver(latest)) follow(latest);
+  $("track-link").hidden = true;
+  const orders = await api("GET", "/api/orders").catch(() => []);
+  const latest = orders.find((order) => !isOver(order));
+  if (latest) follow(latest);
+}
+
+// ---------- the map ----------
+
+// Drawn here, so no map company learns where our users live. The two ends are in their real
+// direction. The town is a grid turned by 12 degrees, and the ride follows its streets.
+const TURN = 12;
+const MIDDLE = [200, 160];
+
+function turned([x, y], degrees) {
+  const angle = degrees * Math.PI / 180;
+  const [dx, dy] = [x - MIDDLE[0], y - MIDDLE[1]];
+  return [MIDDLE[0] + dx * Math.cos(angle) - dy * Math.sin(angle), MIDDLE[1] + dx * Math.sin(angle) + dy * Math.cos(angle)];
+}
+
+function drawMap({ restaurant, customer, road_km }) {
+  const east = (customer.lng - restaurant.lng) * Math.cos(restaurant.lat * Math.PI / 180);
+  const south = restaurant.lat - customer.lat;
+  const scale = Math.min(220 / Math.max(Math.abs(east), 1e-6), 150 / Math.max(Math.abs(south), 1e-6));
+  const half = [east * scale / 2, south * scale / 2];
+  const from = [MIDDLE[0] - half[0], MIDDLE[1] - half[1]];
+  const to = [MIDDLE[0] + half[0], MIDDLE[1] + half[1]];
+
+  // On the grid: straight, one crossing street, straight.
+  const [x1, y1] = turned(from, -TURN);
+  const [x2, y2] = turned(to, -TURN);
+  const sideways = Math.abs(x2 - x1) > Math.abs(y2 - y1);
+  const bend = sideways ? x1 + (x2 - x1) * 0.45 : y1 + (y2 - y1) * 0.45;
+  const path = sideways ? `M${x1} ${y1}H${bend}V${y2}H${x2}` : `M${x1} ${y1}V${bend}H${x2}V${y2}`;
+
+  const streets = (used, end) => {
+    const all = [...used];
+    for (let at = -88; at < end; at += 48) if (all.every((other) => Math.abs(other - at) > 22)) all.push(at);
+    return all;
+  };
+  const across = streets(sideways ? [y1, y2] : [y1, bend, y2], 420).map((y) => `M-120 ${y}H520`);
+  const down = streets(sideways ? [x1, bend, x2] : [x1, x2], 520).map((x) => `M${x} -120V440`);
+
+  const line = drawn("path", { class: "ride", d: path });
+  const rider = drawn("g", { class: "rider" }, drawn("circle", { r: 15 }),
+    drawn("use", { href: "/static/icons.svg#rider", x: -10, y: -10, width: 20, height: 20 }));
+  const pin = ([x, y], kind, name) => drawn("g", { class: `pin ${kind}`, transform: `translate(${x} ${y})` },
+    drawn("circle", { r: 13 }),
+    drawn("use", { href: `/static/icons.svg#${kind}`, x: -8, y: -8, width: 16, height: 16 }),
+    Object.assign(drawn("text", { y: 30, "text-anchor": "middle" }), { textContent: name }));
+  const element = drawn("svg", { viewBox: "0 0 400 320", role: "img", "aria-label": `Map of the ride, about ${road_km} km` },
+    drawn("g", { transform: `rotate(${TURN} ${MIDDLE.join(" ")})` },
+      drawn("path", { class: "park", d: "M40 28h84v66H40zM268 214h108v74H268z" }),
+      drawn("path", { class: "river", d: "M-100 214C-10 190 30 262 96 280S190 350 210 440" }),
+      drawn("path", { class: "streets", d: [...across, ...down].join("") }), line),
+    pin(from, "store", "Kitchen"), pin(to, "home", "You"), rider);
+
+  return {
+    element,
+    km: road_km,
+    ride(progress) {
+      rider.style.display = progress === null || progress === 0 ? "none" : "";
+      const spot = line.getPointAtLength((progress ?? 0) * line.getTotalLength());
+      const [x, y] = turned([spot.x, spot.y], TURN);
+      rider.style.transform = `translate(${x}px, ${y}px)`;
+    },
+  };
 }
 
 // ---------- dialogs ----------
@@ -822,7 +1096,7 @@ $("profile-form").addEventListener("submit", (event) => {
     showProfile(event.target, profile);
     $("profile-dialog").close();
     retirePreviews();
-    note("Your food rules are saved");
+    toast("Your food rules are saved");
     await loadCart();
     showPage();
   });
@@ -842,7 +1116,7 @@ function showGroup(now) {
   group = now;
   clearInterval(groupTimer);
   $("group-card").hidden = !group;
-  if (ended) note("The group order has ended");
+  if (ended) toast("The group order has ended");
   if (!group) return;
   // Friends change the same cart, so look regularly.
   groupTimer = setInterval(() => { if (!document.hidden) { loadGroup(); loadCart(); } }, 5000);
@@ -859,7 +1133,7 @@ async function leaveGroup() {
   try {
     await api("DELETE", "/api/group");
   } catch (error) {
-    note(error.message, true);
+    toast(error.message, true);
   }
   await loadGroup();
   loadCart();

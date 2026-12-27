@@ -16,7 +16,7 @@ from app.errors import AppError
 from app.services.carts import MAX_QUANTITY
 from app.services.catalogue import SearchFilters
 from app.services.shop import Shop
-from app.shapes import CartOut, MenuOut, OrderOut, PlaceOrderOut, PreviewOut, SearchOut
+from app.shapes import CartOut, MenuOut, OrderOut, PlaceOrderOut, PreviewOut, RouteOut, SearchOut
 
 router = APIRouter()
 
@@ -111,6 +111,12 @@ async def history(user: UserId, shop: ShopDep) -> list[OrderOut]:
 @router.get("/api/orders/{order_id}", tags=["orders"])
 async def track(order_id: uuid.UUID, user: UserId, shop: ShopDep) -> OrderOut:
     return await shop.track(user, order_id)
+
+
+@router.get("/api/orders/{order_id}/route", tags=["orders"])
+async def route(order_id: uuid.UUID, user: UserId, shop: ShopDep) -> RouteOut:
+    """The two ends of the ride, for the map."""
+    return await shop.route(user, order_id)
 
 
 @router.get("/api/orders/{order_id}/live", tags=["orders"], response_class=StreamingResponse)

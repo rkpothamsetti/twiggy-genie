@@ -14,9 +14,13 @@ def distance_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return 2 * 6371 * math.asin(math.sqrt(h))
 
 
-def travel_minutes(settings: Settings, profile: Profile, restaurant: Restaurant) -> float:
+def road_km(settings: Settings, profile: Profile, restaurant: Restaurant) -> float:
     straight = distance_km(profile.lat, profile.lng, restaurant.lat, restaurant.lng)
-    return straight * settings.road_factor / settings.rider_km_per_hour * 60
+    return straight * settings.road_factor
+
+
+def travel_minutes(settings: Settings, profile: Profile, restaurant: Restaurant) -> float:
+    return road_km(settings, profile, restaurant) / settings.rider_km_per_hour * 60
 
 
 def eta_minutes(prep_minutes: int, travel: float) -> int:

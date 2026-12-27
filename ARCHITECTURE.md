@@ -61,6 +61,10 @@ until it is delivered or cancelled. The page reads it with `fetch`, because the 
 `EventSource` cannot send a guest's token. If the connection breaks, the page connects again. No
 database connection is held while waiting.
 
+The map is drawn by our own page, so no map company learns where users live.
+`GET /api/orders/{id}/route` gives the real positions of the kitchen and the customer. Their
+direction is real, and the road distance is an estimate. The streets and the ride are drawn.
+
 ## Group orders
 
 A group is a table of users who share the host's cart. `Eater`, the one object that every food rule
@@ -82,10 +86,17 @@ old "yes" worthless. Joining, changing the cart and ordering all wait for the sa
   refuse it, because we must know the allergies before the first order.
 - Google never opens an account that has a password. We do not verify email addresses at sign-up, so a
   stranger could have made that account and would still know its password.
+- Each step has its own address: `#restaurants`, `#menu/R012`, `#review`, `#order/…`. The browser's
+  Back button works everywhere. Genie is a panel over every page, so a chat survives page changes.
+- A new preview cancels the older one. If Genie makes one while the review page is open, the page
+  asks for a new preview, so "Place order" always belongs to the bill on screen.
+- `scripts/draw_food.py` draws one picture for each of the 46 dishes. They are drawings on purpose:
+  a photo would promise food that the restaurant never showed us.
 - The preview looks like a kitchen order slip, and every dish shows the veg or non-veg mark used on
-  Indian menus. While a slip waits for a yes, its button is the only green one.
-- The font, Instrument Sans (SIL Open Font License), is served from our own address.
-- The "Place order" button sends "Yes" to the chat. There is one way to order, with one set of checks.
+  Indian menus. While a slip waits for a yes, its button is the only orange one in the chat.
+- The font, Instrument Sans (SIL Open Font License), is served from our own address. The icons are
+  from Lucide (ISC License).
+- "Place order" in the chat sends "Yes" as a message, so a click and a typed yes pass the same checks.
 
 ## Decisions so far
 

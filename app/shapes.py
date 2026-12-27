@@ -121,6 +121,19 @@ class OrderOut(BaseModel):
     )
 
 
+class PointOut(BaseModel):
+    lat: float
+    lng: float
+
+
+class RouteOut(BaseModel):
+    """For the tracking page only. Outside assistants have no use for it."""
+
+    restaurant: PointOut
+    customer: PointOut
+    road_km: float = Field(description="Estimated from the straight line")
+
+
 class PlaceOrderOut(BaseModel):
     result: Literal["placed", "needs_second_confirmation"]
     message: str

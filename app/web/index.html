@@ -12,12 +12,12 @@
   <body>
     <header class="top">
       <a id="back" class="back" href="#start" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>Back
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#back"/></svg>Back
       </a>
-      <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="28" height="28">Twiggy</a>
+      <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="28" height="28">Twiggy Genie</a>
       <nav id="menu" hidden>
         <a href="#restaurants">Restaurants</a>
-        <a href="#genie">Genie</a>
+        <a id="track-link" hidden>Track order</a>
         <button type="button" data-open="group-dialog">Group order</button>
         <button type="button" data-open="profile-dialog">My food rules</button>
         <button type="button" data-open="connect-dialog" class="members-only">Connect</button>
@@ -32,20 +32,18 @@
           yes. Every dish is checked against your diet and allergies.</p>
       </section>
       <section class="sample" aria-label="Example">
+        <div class="plates">
+          <span class="picture"><svg aria-hidden="true"><use href="/static/food.svg#masala-dosa"/></svg></span>
+          <span class="picture"><svg aria-hidden="true"><use href="/static/food.svg#veg-dum-biryani"/></svg></span>
+          <span class="picture"><svg aria-hidden="true"><use href="/static/food.svg#paneer-butter-masala"/></svg></span>
+          <span class="picture"><svg aria-hidden="true"><use href="/static/food.svg#pani-puri"/></svg></span>
+          <span class="picture"><svg aria-hidden="true"><use href="/static/food.svg#veg-thali"/></svg></span>
+        </div>
         <ul class="examples">
           <li>“Something spicy under ₹300, no peanuts”</li>
           <li>“Make it two, and swap the paneer for something milder”</li>
           <li>“Mujhe halka khana chahiye, 250 ke andar”</li>
         </ul>
-        <div class="ticket">
-          <p class="hint">Example order</p>
-          <h2>Sweet Corner 85</h2>
-          <ul class="lines">
-            <li><span class="mark veg" role="img" aria-label="Veg"></span>1 × Mysore Masala Dosa<span></span><span class="price">₹272</span></li>
-          </ul>
-          <p class="total"><span>Total</span><span>₹272</span></p>
-          <p class="hint">19 min to Bengaluru, placed only after your yes</p>
-        </div>
       </section>
       <section class="card enter">
         <p id="resume" class="resume" hidden>Your test user is still here <a class="button" href="#restaurants">Continue</a></p>
@@ -79,35 +77,60 @@
     </main>
 
     <main id="app" class="app" hidden>
+      <!-- No id here may match an address such as #review, or the browser would scroll to it. -->
       <section id="browse" class="browse" aria-label="Restaurants" hidden>
         <h1 id="browse-title">Restaurants</h1>
         <form id="filters" class="filters" role="search">
           <label class="hidden-label" for="query">Search for a dish or cuisine</label>
-          <input id="query" name="query" type="search" maxlength="100" placeholder="Search for a dish or cuisine" autocomplete="off">
+          <span class="search"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#search"/></svg>
+          <input id="query" name="query" type="search" maxlength="100" placeholder="Search for a dish or cuisine" autocomplete="off"></span>
           <label class="hidden-label" for="cuisine">Cuisine</label>
           <select id="cuisine" name="cuisine"><option value="">All cuisines</option></select>
-          <label class="toggle"><input type="checkbox" name="veg_only"> Veg only</label>
-          <label class="toggle"><input type="checkbox" name="max_price" value="200"> Up to ₹200</label>
-          <label class="toggle"><input type="checkbox" name="min_rating" value="4"> Rated 4 or more</label>
+          <label class="chip"><input type="checkbox" name="veg_only"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#veg"/></svg>Veg only</label>
+          <label class="chip"><input type="checkbox" name="max_price" value="200">Up to ₹200</label>
+          <label class="chip"><input type="checkbox" name="min_rating" value="4">Rated 4 or more</label>
         </form>
         <p id="found" class="hint" role="status"></p>
-        <ul id="restaurants" class="restaurants"></ul>
+        <ul id="restaurant-list" class="restaurants"></ul>
       </section>
 
       <section id="dishes" class="browse" aria-label="Menu" hidden></section>
 
-      <section id="chat" class="chat" hidden aria-label="Chat with Genie">
+      <section id="review-page" class="page" aria-label="Review your order" hidden></section>
+
+      <section id="order-page" class="page" aria-label="Track your order" hidden></section>
+
+      <aside class="side" aria-label="Your cart">
+        <section class="card" id="group-card" hidden></section>
+        <section class="card" id="cart-card">
+          <h2>Your cart</h2>
+          <div class="cart"></div>
+        </section>
+      </aside>
+    </main>
+
+    <a id="cart-bar" class="button primary cart-bar" href="#review" hidden><span></span><span>Review order</span></a>
+
+    <button type="button" id="ask" class="ask" aria-controls="genie" aria-expanded="false">
+      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#lamp"/></svg>Ask Genie
+    </button>
+
+    <section id="genie" class="genie-panel" role="dialog" aria-labelledby="genie-title" hidden>
+      <header>
+        <span class="lamp"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#lamp"/></svg></span>
+        <h2 id="genie-title">Genie</h2>
+        <button type="button" id="new-chat" class="plain-button">New chat</button>
+        <button type="button" id="close-genie" class="round" aria-label="Close Genie"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#close"/></svg></button>
+      </header>
+      <div class="chat">
         <div id="messages" class="messages" role="log" aria-live="polite" tabindex="0"></div>
         <form id="composer" class="composer">
-          <button type="button" id="mic" class="round" aria-pressed="false" aria-label="Speak your message" title="Speak your message" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>
-          </button>
+          <button type="button" id="mic" class="round" aria-pressed="false" aria-label="Speak your message" title="Speak your message" hidden><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#mic"/></svg></button>
           <label class="hidden-label" for="message">Message to Genie</label>
           <textarea id="message" rows="1" maxlength="1000" placeholder="Ask for food" enterkeyhint="send"></textarea>
-          <button id="send" class="primary">Send</button>
+          <button id="send" class="primary round" aria-label="Send"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#send"/></svg></button>
         </form>
         <div class="under">
-          <button type="button" id="new-chat" class="quiet">New chat</button>
           <label class="quiet">Voice
             <select id="voice-language">
               <option value="en-IN">English</option>
@@ -116,24 +139,14 @@
           </label>
           <label class="quiet"><input type="checkbox" id="speak"> Read replies aloud</label>
         </div>
-      </section>
-
-      <button type="button" id="cart-bar" class="primary cart-bar" hidden><span></span><span>View cart</span></button>
-
-      <aside class="side" aria-label="Cart and orders">
-        <section class="card" id="group-card" hidden></section>
-        <section class="card" aria-labelledby="cart-title">
-          <h2 id="cart-title">Your cart</h2>
-          <div id="cart"></div>
-        </section>
-        <section class="card" id="order-card" aria-labelledby="order-title" hidden>
-          <h2 id="order-title">Your order</h2>
-          <div id="order"></div>
-        </section>
+      </div>
+      <aside class="genie-cart" aria-label="Your cart">
+        <h2>Your cart</h2>
+        <div class="cart"></div>
       </aside>
-    </main>
+    </section>
 
-    <dialog id="review-dialog" class="review" aria-label="Review your order"></dialog>
+    <p id="toast" class="toast" role="status" hidden></p>
 
     <dialog id="replace-dialog" aria-labelledby="replace-title">
       <h2 id="replace-title">Start a new cart?</h2>
@@ -192,36 +205,35 @@
 
     <template id="profile-template">
       <div class="fields">
-        <div class="pair">
-        <label>Diet
-          <select name="diet">
-            <option value="veg">Vegetarian</option>
-            <option value="jain">Jain</option>
-            <option value="eggetarian">Eggetarian</option>
-            <option value="nonveg">I eat everything</option>
-          </select>
-        </label>
-        <label>City
-          <select name="city">
-            <option>Bengaluru</option><option>Chennai</option><option>Delhi</option>
-            <option>Hyderabad</option><option>Mumbai</option><option>Pune</option>
-          </select>
-        </label>
-        </div>
+        <fieldset>
+          <legend>Diet</legend>
+          <label class="chip"><input type="radio" name="diet" value="veg" checked><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#veg"/></svg>Vegetarian</label>
+          <label class="chip"><input type="radio" name="diet" value="jain"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#jain"/></svg>Jain</label>
+          <label class="chip"><input type="radio" name="diet" value="eggetarian"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#egg"/></svg>Eggetarian</label>
+          <label class="chip"><input type="radio" name="diet" value="nonveg"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#nonveg"/></svg>Everything</label>
+        </fieldset>
         <fieldset>
           <legend>Allergies</legend>
-          <label><input type="checkbox" name="allergen" value="dairy"> Dairy</label>
-          <label><input type="checkbox" name="allergen" value="gluten"> Gluten</label>
-          <label><input type="checkbox" name="allergen" value="peanut"> Peanut</label>
-          <label><input type="checkbox" name="allergen" value="tree_nut"> Tree nuts</label>
-          <label><input type="checkbox" name="allergen" value="soy"> Soy</label>
-          <label><input type="checkbox" name="allergen" value="egg"> Egg</label>
-          <label><input type="checkbox" name="allergen" value="shellfish"> Shellfish</label>
+          <label class="chip"><input type="checkbox" name="allergen" value="dairy"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#dairy"/></svg>Dairy</label>
+          <label class="chip"><input type="checkbox" name="allergen" value="gluten"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#gluten"/></svg>Gluten</label>
+          <label class="chip"><input type="checkbox" name="allergen" value="peanut"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#peanut"/></svg>Peanut</label>
+          <label class="chip"><input type="checkbox" name="allergen" value="tree_nut"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#tree_nut"/></svg>Tree nuts</label>
+          <label class="chip"><input type="checkbox" name="allergen" value="soy"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#soy"/></svg>Soy</label>
+          <label class="chip"><input type="checkbox" name="allergen" value="egg"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#egg"/></svg>Egg</label>
+          <label class="chip"><input type="checkbox" name="allergen" value="shellfish"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shellfish"/></svg>Shellfish</label>
         </fieldset>
         <div class="pair">
-        <label>Other allergies <input name="other" maxlength="200" placeholder="Sesame, mustard"></label>
-        <label>Usual budget in ₹ <input name="budget" type="number" min="1" max="1000000" inputmode="numeric" placeholder="Optional"></label>
+          <label>Other allergies <input name="other" maxlength="200" placeholder="Sesame, mustard"></label>
+          <label>City
+            <select name="city">
+              <option>Bengaluru</option><option>Chennai</option><option>Delhi</option>
+              <option>Hyderabad</option><option>Mumbai</option><option>Pune</option>
+            </select>
+          </label>
         </div>
+        <label class="budget"><span>Usual budget per order</span><output></output>
+          <input name="budget" type="range" min="100" max="2050" step="50" value="2050">
+        </label>
       </div>
     </template>
     <noscript><p class="card">Twiggy Genie needs JavaScript.</p></noscript>

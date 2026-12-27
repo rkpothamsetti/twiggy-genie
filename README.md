@@ -2,8 +2,8 @@
 
 Order food by talking to an AI assistant. The AI suggests, the code decides.
 
-- **Website** with restaurants and menus to browse, a streaming chat with Genie, a visible tool trace,
-  a live cart and live order tracking
+- **Website** with restaurants, menus, a review page, live tracking on a map, and Genie as a chat
+  bubble on every page, with a visible tool trace and a live cart
 - **MCP server** with 8 tools, for Claude, Cursor and other assistants
 - **REST API** for accounts, search, carts and orders
 - **Guardrails in code**: no order without a previewed, unexpired confirmation, and never a dish that
@@ -238,3 +238,5 @@ Exactly 300 orders were made each time.
 | `FORWARDED_ALLOW_IPS` | Production only: the host's proxy addresses, so rate limits see real users |
 
 The design is explained in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+Icons: [Lucide](https://lucide.dev), ISC License.

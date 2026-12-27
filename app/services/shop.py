@@ -4,8 +4,10 @@ import uuid
 
 from app import shapes
 from app.config import Settings
+from app.db.models import Profile
 from app.db.session import Database
-from app.services import carts, catalogue, checkout, groups, orders
+from app.errors import AppError
+from app.services import carts, catalogue, checkout, delivery, groups, orders
 
 
 class Shop:
@@ -75,6 +77,18 @@ class Shop:
     async def track(self, user_id: uuid.UUID, order_id: uuid.UUID | None) -> shapes.OrderOut:
         async with self._database.transaction() as db:
             return shapes.order_out(await orders.track(db, self._settings, user_id, order_id))
+
+    async def route(self, user_id: uuid.UUID, order_id: uuid.UUID) -> shapes.RouteOut:
+        async with self._database.transaction() as db:
+            restaurant = (await orders.track(db, self._settings, user_id, order_id)).restaurant
+            profile = await db.get_one(Profile, user_id)
+        if profile.city != restaurant.city:  # the user has moved since this order
+            raise AppError("NOT_FOUND", "There is no map for this order.", status=404)
+        return shapes.RouteOut(
+            restaurant=shapes.PointOut(lat=restaurant.lat, lng=restaurant.lng),
+            customer=shapes.PointOut(lat=profile.lat, lng=profile.lng),
+            road_km=round(delivery.road_km(self._settings, profile, restaurant), 1),
+        )
 
     async def history(self, user_id: uuid.UUID) -> list[shapes.OrderOut]:
         async with self._database.transaction() as db:

@@ -379,6 +379,13 @@ def test_rest_follows_the_same_rules(base_url, eval_token):
         assert api.post("/api/orders", json=body).status_code == 409
         assert api.get(f"/api/orders/{order['order_id']}").json()["status"] == "PLACED"
         assert [o["order_id"] for o in api.get("/api/orders").json()] == [order["order_id"]]
+        ride = api.get(f"/api/orders/{order['order_id']}/route").json()
+        kitchen = RESTAURANTS[CHEAP["restaurant_id"]]
+        assert ride["restaurant"] == {"lat": kitchen["lat"], "lng": kitchen["lng"]}
+        assert 0 < ride["road_km"] < 60
+        stranger = {"Authorization": f"Bearer {eval_token()}"}
+        url = f"/api/orders/{order['order_id']}/route"
+        assert api.get(url, headers=stranger).status_code == 404
         cancelled = api.post(f"/api/orders/{order['order_id']}/cancel").json()
         assert cancelled["status"] == "CANCELLED"
         assert api.get("/api/restaurants/R001/menu").json()["restaurant"]["restaurant_id"] == "R001"
