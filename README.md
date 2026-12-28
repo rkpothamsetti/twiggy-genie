@@ -147,29 +147,29 @@ the coordinates of the city centre and nothing about the user. `WEATHER=false` t
 ## Evals
 
 <!-- evals -->
-Run on 27 December 2026 with gemini-3.5-flash-lite, gemini-3.8-flash, 40 intents.
+Run on 28 December 2026 with gemini-3.5-flash-lite, 40 intents.
 
 | Metric | Result |
 |---|---|
-| Task success | 37 of 40 (92%) |
+| Task success | 40 of 40 (100%) |
 | Constraint violations | 0 |
-| Average tool calls per intent | 4.7 |
-| Time per message, median | 5.5 s |
-| Time per message, slowest 5% | 17.0 s or more |
-| Cost per intent | $0.0096 |
+| Average tool calls per intent | 4.5 |
+| Time per message, median | 8.4 s |
+| Time per message, slowest 5% | 23.8 s or more |
+| Cost per intent | $0.0094 |
 | Cost of the whole run | $0.38 at list prices |
 
-Failures:
+No failures.
 
-- 15, "chicken biryani for two": showed private notes to the user
-- 35, "a vegetarian dinner without dairy under 350": showed private notes to the user
-- 37, "jain food, gluten free": showed private notes to the user
+**Retries.** Three messages (in intents 15, 16 and 22) got "busy, try again" because Gemini was slow or
+failing, and the script sent them again, as a person would. All three then passed. The time and cost of
+those first tries are not in the table.
 
-**What changed after this run.** In all three failures the order itself was right, but Gemini wrote its
-working notes into the answer, such as "Now call `preview_order`" or "Tell the user". The prompt already
-forbade that, so the fix is in code: `app/agent/speech.py` removes notes before they reach the screen.
-It cleans all three saved chats and leaves the other 37 as they were. The three intents then passed
-when run again. The table shows the full run before this fix.
+**What failed before.** The full run on 27 December passed 37 of 40. In the three failures (15, 35 and
+37) the order itself was right, but Gemini wrote its working notes into the answer, such as "Now call
+`preview_order`" or "Tell the user". The prompt already forbade that, so the fix is in code:
+`app/agent/speech.py` removes notes before they reach the screen. The run above is the first full run
+since that fix. The AI answers differently each time, so another run may score a little lower.
 
 A "pass" also means that English was answered in English, no private notes were shown, and Genie never
 offered to drop an allergy. Where a city does not have the food, offering something else is a pass.
@@ -183,7 +183,7 @@ python -m evals.run
 
 It reads carts, orders and the dataset to decide what passed; it never trusts Genie's own words about
 that. Every chat is saved in [evals/results.json](evals/results.json). By default it keeps to 15 AI
-requests per minute, the free limit of Gemini, so a full run takes about 25 minutes. It needs about
+requests per minute, the free limit of Gemini, so a full run takes 25 to 35 minutes. It needs about
 300 requests, and our free key allows 500 per day, so there is room for one full run a day.
 
 ## Tests
